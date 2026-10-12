@@ -223,11 +223,13 @@ npm run dev
 ```bash
 cd frontend
 cp .env.example .env.local
-# 把 VITE_USE_MOCK 改成 false
+# 把 .env.local 里的 VITE_USE_MOCK 改成 false
 npm run dev
 ```
 
-Vite 已配好代理，`/api` 与 `/uploads` 自动转发到 `http://127.0.0.1:8080`（改端口同步改 `vite.config.js` 的 `VITE_PROXY_TARGET`）。
+Vite 已配好代理，`/api` 与 `/uploads` 会自动转发到后端，
+目标地址取自 `.env.local` 的 `VITE_PROXY_TARGET`（默认 `http://127.0.0.1:8081`）。
+后端换了端口，**只需改 `.env.local` 这一处并重启前端**，无需动 `vite.config.js`。
 
 ### 4. 切换到 MySQL（可选）
 
