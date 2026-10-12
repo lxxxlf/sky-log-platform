@@ -303,6 +303,16 @@ sky-log-platform/
 
 ## 常见问题
 
+**Q：`npm run dev` 报 `SAFE_DELETE_BULK_REJECTED` 或 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`？**
+
+某些带文件删除保护的安全环境（如 AI 编程助手托管的环境）会拦截大批量删除，
+而 Vite 启动时恰好会清理 `node_modules/.vite/deps`（通常 50 余个文件），于是直接报错。
+
+解决：**不要给 Vite 加 `--force` 参数**。加了它会强制重新预构建依赖、
+必然触发这次删除；去掉即可正常启动（Vite 会复用现有缓存）。
+若缓存本身已损坏、确实需要重建，请手动删除 `frontend/node_modules/.vite`
+目录后再启动（**只删这一个目录**，不要动整个 `node_modules`）。
+
 **Q：启动时报 `Port 8080 already in use`？**
 后端默认 8080，若被占用改端口：`mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dserver.port=8081"`，
 同时改 `frontend/.env.local` 里的 `VITE_PROXY_TARGET`。
