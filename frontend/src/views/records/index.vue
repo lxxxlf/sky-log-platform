@@ -133,12 +133,17 @@
           </div>
         </el-upload>
         <el-alert
-          v-if="fileInfo.exifTime"
-          type="success"
+          v-if="fileInfo.exifTime || fileInfo.camera"
+          :type="fileInfo.exifTime ? 'success' : 'info'"
           :closable="false"
           show-icon
           style="margin-top: 12px"
-          :title="`已从照片 EXIF 读取拍摄时间：${fileInfo.exifTime}`"
+          :title="
+            fileInfo.exifTime
+              ? `已从照片 EXIF 读取拍摄时间：${fileInfo.exifTime}`
+              : `已读取拍摄参数：${fileInfo.camera}`
+          "
+          :description="fileInfo.exifTime && fileInfo.camera ? `拍摄器材：${fileInfo.camera}` : ''"
         />
         <el-alert
           v-else-if="fileInfo.name"
@@ -281,6 +286,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search, UploadFilled, Aim, MapLocation, Star, Delete, Clock, Location } from '@element-plus/icons-vue'
 import { recordApi, analysisApi } from '@/api'
+import { readExif, normalizeExifDate } from '@/utils/exif'
 
 const router = useRouter()
 const loading = ref(false)
@@ -293,7 +299,7 @@ const step = ref(0)
 const locating = ref(false)
 const scoreRange = ref([0, 100])
 const dateRange = ref([])
-const fileInfo = reactive({ url: '', name: '', exifTime: '' })
+const fileInfo = reactive({ url: '', name: '', exifTime: '', camera: '' })
 const allTags = ['晚霞', '朝霞', '火烧云', '层积云', '积云', '卷云', '星空', '彩虹', '蓝调时刻', '云海']
 
 const query = reactive({ page: 1, size: 12, city: '', weatherDesc: '', keyword: '' })
@@ -399,6 +405,7 @@ function openUpload() {
   fileInfo.url = ''
   fileInfo.name = ''
   fileInfo.exifTime = ''
+  fileInfo.camera = ''
   Object.assign(form, {
     title: '',
     description: '',
@@ -411,16 +418,34 @@ function openUpload() {
   uploadVisible.value = true
 }
 
-// Mock 版 EXIF 解析：直接用当前时间模拟
-function onFileChange(file) {
+// 真实 EXIF 解析：读取拍摄时间、机型与分辨率，失败则回退为当前时间
+async function onFileChange(file) {
+  if (!file?.raw) return
   fileInfo.url = URL.createObjectURL(file.raw)
   fileInfo.name = file.name
   fileInfo.exifTime = ''
+  fileInfo.camera = ''
   form.title = file.name.replace(/\.[^.]+$/, '')
-  const now = new Date()
-  form.shootTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate()
-  ).padStart(2, '0')} 18:${String(Math.floor(Math.random() * 60)).padStart(2, '0')}:00`
+
+  // 先给个当前时间占位，避免用户面对空白输入框
+  form.shootTime = formatNow(new Date())
+
+  const exif = await readExif(file.raw)
+  const time = normalizeExifDate(exif.dateTime)
+  if (time) {
+    fileInfo.exifTime = time
+    form.shootTime = time
+  }
+  if (exif.model) {
+    fileInfo.camera = [exif.make, exif.model].filter(Boolean).join(' ')
+  }
+}
+
+function formatNow(d) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(
+    d.getMinutes()
+  )}:00`
 }
 
 const CITY_COORDS = {
