@@ -37,6 +37,16 @@ public interface SkyRecordMapper extends BaseMapper<SkyRecord> {
     /** 某城市记录数 */
     Integer countByCity(@Param("userId") Long userId, @Param("cityName") String cityName);
 
+    /**
+     * 记录最多的城市（按记录数降序，取第一行）
+     *
+     * <p>之所以不用 selectList + 内存分组：那条路要select 单列 cityName，
+     * 而 SkyRecord 带 @TableLogic，只查部分列时 MyBatis-Plus 无法处理逻辑删除，
+     * 且 cityName 为 null 的行会构造出null 对象导致空指针。
+     * 交给数据库 GROUP BY 更高效也更稳。</p>
+     */
+    Map<String, Object> selectTopCity(@Param("userId") Long userId);
+
     IPage<SkyRecord> selectPageWithFilter(Page<SkyRecord> page,
                                          @Param("userId") Long userId,
                                          @Param("cityName") String cityName,

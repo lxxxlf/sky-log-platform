@@ -50,16 +50,11 @@ public class AnalysisService {
             result.put("favoriteWeather", fav == null ? null : RowUtil.pick(fav, "name"));
         }
 
-        // 记录最多的城市
-        List<SkyRecord> all = recordMapper.selectList(Wrappers.<SkyRecord>lambdaQuery()
-                .eq(SkyRecord::getUserId, userId).select(SkyRecord::getCityName));
-        if (!all.isEmpty()) {
-            Map<String, Long> cityCount = all.stream()
-                    .filter(r -> r.getCityName() != null)
-                    .collect(Collectors.groupingBy(SkyRecord::getCityName, Collectors.counting()));
-            cityCount.entrySet().stream()
-                    .max(Map.Entry.comparingByValue())
-                    .ifPresent(e -> result.put("topCity", e.getKey()));
+        // 记录最多的城市：交给数据库 GROUP BY，避免 selectList 只查单列时
+        // cityName 为 null 的行构造出null 对象引发空指针
+        Map<String, Object> topCity = recordMapper.selectTopCity(userId);
+        if (topCity != null && RowUtil.has(topCity, "topCity")) {
+            result.put("topCity", RowUtil.pick(topCity, "topCity"));
         }
         return result;
     }

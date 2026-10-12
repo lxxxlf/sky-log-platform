@@ -174,4 +174,15 @@
         WHERE deleted = 0 AND user_id = #{userId} AND city_name = #{cityName}
     </select>
 
+    <!-- 记录最多的城市。city_name 为空的行不参与统计 -->
+    <select id="selectTopCity" resultType="java.util.Map">
+        SELECT city_name AS topCity, COUNT(*) AS num
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+          AND city_name IS NOT NULL AND city_name &lt;&gt; ''
+        GROUP BY city_name
+        ORDER BY num DESC, city_name ASC
+        LIMIT 1
+    </select>
+
 </mapper>

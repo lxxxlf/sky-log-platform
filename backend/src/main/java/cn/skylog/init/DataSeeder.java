@@ -219,7 +219,6 @@ public class DataSeeder implements ApplicationRunner {
             r.setTitle(TITLES[random.nextInt(TITLES.length)]);
             r.setDescription("光圈 f/8，快门 1/60，ISO 100。拍摄于" + city.name() + "。");
             // 演示数据使用占位图，真实数据由上传后的 /uploads/ 提供
-            r.setImageUrl("/demo/sky-" + (random.nextInt(12) + 1) + ".svg");
             r.setShootTime(shootTime);
             r.setCityName(city.name());
             r.setPointId(cityPointId.get(city.name()));
@@ -245,6 +244,11 @@ public class DataSeeder implements ApplicationRunner {
             SunsetScoreCalculator.ScoreResult score = SunsetScoreCalculator.calculate(
                     cloudLow, cloudMid, cloudHigh, precipitation, windSpeed, visibility);
             r.setSunsetScore(BigDecimal.valueOf(score.getScore()));
+
+            // 演示数据没有真实照片，存一个占位路径；
+            // 前端 utils/cover.js 会识别 /demo/ 前缀并按出片指数生成渐变天空图，
+            // 这样不必往数据库塞内联 SVG，省掉列表接口的图片带宽开销。
+            r.setImageUrl("/demo/sky-" + (random.nextInt(12) + 1) + ".svg");
 
             r.setFetchStatus("SUCCESS");
             r.setVisibilityScope(random.nextInt(100) > 15 ? "PUBLIC" : "PRIVATE");
