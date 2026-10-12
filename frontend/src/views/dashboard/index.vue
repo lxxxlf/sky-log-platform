@@ -122,7 +122,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import * as echarts from 'echarts'
+import echarts from '@/utils/echarts'
 import { Plus } from '@element-plus/icons-vue'
 import { analysisApi, recordApi, aiApi } from '@/api'
 import { useUserStore } from '@/store/user'

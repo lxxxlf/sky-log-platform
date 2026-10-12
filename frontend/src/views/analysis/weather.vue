@@ -31,7 +31,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import * as echarts from 'echarts'
+import echarts from '@/utils/echarts'
 import { recordApi, analysisApi } from '@/api'
 
 const pieRef = ref()

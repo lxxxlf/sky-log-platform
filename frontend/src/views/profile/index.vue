@@ -109,7 +109,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import * as echarts from 'echarts'
+import echarts from '@/utils/echarts'
 import { analysisApi, recordApi } from '@/api'
 import { useUserStore } from '@/store/user'
 

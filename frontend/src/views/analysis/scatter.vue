@@ -64,7 +64,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import * as echarts from 'echarts'
+import echarts from '@/utils/echarts'
 import { analysisApi } from '@/api'
 
 const xKey = ref('temperature')
