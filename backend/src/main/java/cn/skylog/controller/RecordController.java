@@ -40,6 +40,8 @@ public class RecordController {
 
     private final RecordService recordService;
     private final JwtUtil jwtUtil;
+    /** Spring 配置的 ObjectMapper，已注册 JavaTimeModule，能解析 LocalDateTime */
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @Value("${sky.upload.dir}")
     private String uploadDir;
@@ -178,6 +180,13 @@ public class RecordController {
         return Result.success(recordService.featured(userId, limit));
     }
 
+    /**
+     * 解析上传时附带的 JSON 元数据
+     *
+     * <p>注意：必须用 Spring 容器里配置好的 ObjectMapper（已注册 JavaTimeModule），
+     * 直接 new ObjectMapper() 无法解析 LocalDateTime 字段（如 shootTime），
+     * 会导致整个 meta 被丢弃、记录只有文件名没有其他信息。</p>
+     */
     private CreateRecordDTO parseMeta(String metaJson) {
         if (metaJson == null || metaJson.isBlank()) {
             CreateRecordDTO dto = new CreateRecordDTO();
@@ -185,12 +194,12 @@ public class RecordController {
             return dto;
         }
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper()
-                    .readValue(metaJson, CreateRecordDTO.class);
+            return objectMapper.readValue(metaJson, CreateRecordDTO.class);
         } catch (Exception e) {
-            CreateRecordDTO dto = new CreateRecordDTO();
-            dto.setShootTime(LocalDateTime.now());
-            return dto;
+            // 这里不能静默吞掉，否则前端会看到「保存成功」但记录是空的
+            log.warn("meta JSON 解析失败，已降级为仅图片记录。原因: {}", e.getMessage());
+            log.debug("原始 meta: {}", metaJson);
+            throw new cn.skylog.common.exception.BusinessException("照片信息解析失败，请重试");
         }
     }
 

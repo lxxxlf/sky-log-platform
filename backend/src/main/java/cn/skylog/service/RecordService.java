@@ -281,6 +281,8 @@ public class RecordService {
         record.setCloudHigh(bd(w.getCloudHigh()));
         record.setWindSpeed(bd(w.getWindSpeed()));
         record.setWindDirection(bd(w.getWindDirection()));
+        // Open-Meteo 归档接口不提供历史能见度（返回 null），必须保留 null
+        // 而不能转成 0，否则规则引擎会误判为「能见度极差」而大幅扣分
         record.setVisibility(bd(w.getVisibility()));
         record.setPrecipitation(bd(w.getPrecipitation()));
         record.setSunrise(w.getSunrise());

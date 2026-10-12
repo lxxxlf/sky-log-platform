@@ -176,7 +176,9 @@ public class WeatherService {
         vo.setWindSpeed(pick(hourly, "wind_speed_10m", bestIndex));
         vo.setWindDirection(pick(hourly, "wind_direction_10m", bestIndex));
         vo.setVisibility(pick(hourly, "visibility", bestIndex));
-        // Open-Meteo 偶发返回 null 能见度，用daily 的当日均值兜底，避免评分失真
+        // Open-Meteo 的归档接口不提供历史能见度（整段为 null），
+        // 这里仅做防御性兜底；取不到就保持 null，交给规则引擎按默认满分处理，
+        // 绝不能填 0，否则会被当成「能见度极差」而误扣分
         if (vo.getVisibility() == null) {
             vo.setVisibility(pick(hourly, "visibility", firstValidIndex(hourly, "visibility")));
         }
