@@ -7,6 +7,9 @@
  *
  * 这里改为显式注册项目真正用到的图表与组件，
  * 未用到的（如关系图、桑基图、地图）会被 tree-shaking 直接剔除。
+ *
+ * 注意：echarts/core 本身已导出 graphic（含 LinearGradient），
+ * 页面里既有的 echarts.graphic.LinearGradient 写法可原样保留。
  */
 import * as echarts from 'echarts/core'
 import {
@@ -14,8 +17,7 @@ import {
   LineChart,
   PieChart,
   ScatterChart,
-  HeatmapChart,
-  CustomChart
+  HeatmapChart
 } from 'echarts/charts'
 import {
   GridComponent,
@@ -23,45 +25,29 @@ import {
   LegendComponent,
   TitleComponent,
   VisualMapComponent,
-  CalendarComponent,
   MarkLineComponent,
-  MarkPointComponent,
   DataZoomComponent,
   GraphicComponent
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { LabelLayout, UniversalTransition } from 'echarts/features'
 
 echarts.use([
-  // 图表类型
-  BarChart,
-  LineChart,
-  PieChart,
-  ScatterChart,
-  HeatmapChart,
-  CustomChart,
-  // 交互与布局组件
+  // ---- 图表类型：与 src/views 下的实际用法一一对应 ----
+  BarChart, // analysis/index 月度柱状对比
+  LineChart, // dashboard 趋势折线、profile 曲线
+  PieChart, // weather 天气占比、dashboard 分布
+  ScatterChart, // scatter 云量-出片指数散点
+  HeatmapChart, // heatmap 打卡热力图
+  // ---- 交互与布局组件（同样按实际引用列出）----
   GridComponent,
   TooltipComponent,
   LegendComponent,
   TitleComponent,
-  VisualMapComponent,
-  CalendarComponent,
-  MarkLineComponent,
-  MarkPointComponent,
-  DataZoomComponent,
-  GraphicComponent,
-  // 渲染器与特性
-  CanvasRenderer,
-  LabelLayout,
-  UniversalTransition
+  VisualMapComponent, // heatmap 色阶图例
+  MarkLineComponent, // scatter 均值参考线
+  DataZoomComponent, // analysis 缩放
+  GraphicComponent, // analysis / profile 渐变背景
+  CanvasRenderer
 ])
 
-/**
- * 兼容层：整体引入写法里 echarts.graphic.LinearGradient 可直接用，
- * 但按需引入的 core 版不再挂在 echarts 上（在 zrender 里）。
- * 这里把它挂回去，页面代码就不用逐个改。
- */
-// echarts/core 本身已导出 graphic（含 LinearGradient），
-// 页面里 echarts.graphic.LinearGradient 的写法可以原样保留。
 export default echarts
