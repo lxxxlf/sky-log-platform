@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.skylog.mapper.SkyRecordMapper">
+
+    <resultMap id="BaseResultMap" type="cn.skylog.entity.SkyRecord">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="title" property="title"/>
+        <result column="description" property="description"/>
+        <result column="image_url" property="imageUrl"/>
+        <result column="shoot_time" property="shootTime"/>
+        <result column="point_id" property="pointId"/>
+        <result column="city_name" property="cityName"/>
+        <result column="latitude" property="latitude"/>
+        <result column="longitude" property="longitude"/>
+        <result column="coord_system" property="coordSystem"/>
+        <result column="temperature" property="temperature"/>
+        <result column="humidity" property="humidity"/>
+        <result column="cloud_cover" property="cloudCover"/>
+        <result column="cloud_low" property="cloudLow"/>
+        <result column="cloud_mid" property="cloudMid"/>
+        <result column="cloud_high" property="cloudHigh"/>
+        <result column="wind_speed" property="windSpeed"/>
+        <result column="wind_direction" property="windDirection"/>
+        <result column="visibility" property="visibility"/>
+        <result column="precipitation" property="precipitation"/>
+        <result column="sunrise" property="sunrise"/>
+        <result column="sunset" property="sunset"/>
+        <result column="weather_desc" property="weatherDesc"/>
+        <result column="sunset_score" property="sunsetScore"/>
+        <result column="ai_caption" property="aiCaption"/>
+        <result column="fetch_status" property="fetchStatus"/>
+        <result column="visibility_scope" property="visibilityScope"/>
+        <result column="featured" property="featured"/>
+        <result column="like_count" property="likeCount"/>
+        <result column="view_count" property="viewCount"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <sql id="BaseColumns">
+        id, user_id, title, description, image_url, shoot_time, point_id,
+        city_name, latitude, longitude, coord_system,
+        temperature, humidity, cloud_cover, cloud_low, cloud_mid, cloud_high,
+        wind_speed, wind_direction, visibility, precipitation,
+        sunrise, sunset, weather_desc, sunset_score, ai_caption,
+        fetch_status, visibility_scope, featured, like_count, view_count,
+        created_at, updated_at
+    </sql>
+
+    <!-- ============ 分页查询（多条件筛选） ============ -->
+    <select id="selectPageWithFilter" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM sky_record
+        <where>
+            deleted = 0
+            <if test="userId != null">AND user_id = #{userId}</if>
+            <if test="cityName != null and cityName != ''">AND city_name = #{cityName}</if>
+            <if test="weatherDesc != null and weatherDesc != ''">AND weather_desc = #{weatherDesc}</if>
+            <if test="startDate != null and startDate.length() > 0">AND shoot_time &gt;= #{startDate}</if>
+            <if test="endDate != null and endDate.length() > 0">AND shoot_time &lt;= #{endDate}</if>
+            <if test="minScore != null">AND sunset_score &gt;= #{minScore}</if>
+            <if test="maxScore != null">AND sunset_score &lt;= #{maxScore}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (title LIKE CONCAT('%', #{keyword}, '%')
+                     OR description LIKE CONCAT('%', #{keyword}, '%')
+                     OR city_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY shoot_time DESC
+    </select>
+
+    <!-- ============ 概览统计 ============ -->
+    <select id="selectSummary" resultType="java.util.Map">
+        SELECT
+            COUNT(*)                          AS totalRecords,
+            COUNT(DISTINCT city_name)         AS cityCount,
+            COUNT(DISTINCT DATE(shoot_time))  AS observeDays,
+            ROUND(AVG(cloud_cover), 0)        AS avgCloud,
+            ROUND(AVG(sunset_score), 0)       AS avgScore,
+            MAX(sunset_score)                 AS topScore
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+    </select>
+
+    <!-- ============ 云量趋势聚合 ============ -->
+    <select id="selectCloudTrend" resultType="java.util.Map">
+        SELECT
+            <choose>
+                <when test="granularity == 'day'">DATE(shoot_time)</when>
+                <when test="granularity == 'week'">
+                    <!-- ISO 周一为起点 -->
+                    CONCAT(YEAR(DATEADD('WEEK', 1, DATEADD('WEEK', -WEEKDAY(shoot_time) + 2, 0))),
+                           '-', LPAD(MONTH(DATEADD('WEEK', 1, DATEADD('WEEK', -WEEKDAY(shoot_time) + 2, 0))), 2, '0'),
+                           '-', LPAD(DAY(DATEADD('WEEK', 1, DATEADD('WEEK', -WEEKDAY(shoot_time) + 2, 0))), 2, '0'))
+                </when>
+                <otherwise>FORMATDATETIME(shoot_time, 'yyyy-MM')</otherwise>
+            </choose> AS bucket,
+            ROUND(AVG(cloud_cover), 0)  AS cloudCover,
+            ROUND(AVG(temperature), 1)  AS temperature,
+            ROUND(AVG(humidity), 0)     AS humidity,
+            COUNT(*)                    AS num
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+        GROUP BY bucket
+        ORDER BY bucket
+    </select>
+
+    <!-- ============ 天气占比 ============ -->
+    <select id="selectWeatherPie" resultType="java.util.Map">
+        SELECT weather_desc AS name, COUNT(*) AS num
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+        GROUP BY weather_desc
+        ORDER BY num DESC
+    </select>
+
+    <!-- ============ 月度数据（热力矩阵 / 年度报告） ============ -->
+    <select id="selectMonthlyData" resultType="java.util.Map">
+        SELECT
+            FORMATDATETIME(shoot_time, 'yyyy')    AS statYear,
+            CAST(MONTH(shoot_time) AS INT)       AS statMonth,
+            COUNT(*)                             AS num,
+            ROUND(AVG(cloud_cover), 0)           AS avgCloud,
+            ROUND(AVG(sunset_score), 0)          AS avgScore
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+        GROUP BY statYear, statMonth
+        ORDER BY statYear, statMonth
+    </select>
+
+    <!-- ============ 打卡热力图 ============ -->
+    <select id="selectCheckinMap" resultType="java.util.Map">
+        SELECT
+            FORMATDATETIME(shoot_time, 'yyyy-MM-dd') AS statDate,
+            COUNT(*)                                 AS num,
+            ROUND(AVG(cloud_cover), 0)               AS avgCloud
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+        GROUP BY statDate
+        ORDER BY statDate
+    </select>
+
+    <!-- ============ 时间轴聚合 ============ -->
+    <select id="selectTimeline" resultType="java.util.Map">
+        SELECT
+            FORMATDATETIME(shoot_time, 'yyyy-MM') AS statMonth,
+            COUNT(*)                             AS num,
+            ROUND(AVG(sunset_score), 0)          AS avgScore
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+        GROUP BY statMonth
+        ORDER BY statMonth DESC
+    </select>
+
+    <!-- ============ 年度报告 ============ -->
+    <select id="selectAnnualReport" resultType="java.util.Map">
+        SELECT
+            COUNT(*)                         AS totalRecords,
+            COUNT(DISTINCT city_name)        AS cities,
+            COUNT(DISTINCT DATE(shoot_time)) AS observeDays,
+            ROUND(AVG(cloud_cover), 0)       AS avgCloud,
+            MAX(sunset_score)                AS topScore,
+            MIN(shoot_time)                  AS firstTime,
+            MAX(shoot_time)                  AS lastTime
+        FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId}
+          AND FORMATDATETIME(shoot_time, 'yyyy') = #{year}
+    </select>
+
+    <select id="countByCity" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM sky_record
+        WHERE deleted = 0 AND user_id = #{userId} AND city_name = #{cityName}
+    </select>
+
+</mapper>

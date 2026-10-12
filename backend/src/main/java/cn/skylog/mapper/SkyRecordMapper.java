@@ -1,0 +1,49 @@
+package cn.skylog.mapper;
+
+import cn.skylog.entity.SkyRecord;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+import java.util.Map;
+
+@Mapper
+public interface SkyRecordMapper extends BaseMapper<SkyRecord> {
+
+    /** 概览统计 */
+    Map<String, Object> selectSummary(@Param("userId") Long userId);
+
+    /** 按粒度聚合趋势（day / week / month） */
+    List<Map<String, Object>> selectCloudTrend(@Param("userId") Long userId, @Param("granularity") String granularity);
+
+    /** 天气类型占比 */
+    List<Map<String, Object>> selectWeatherPie(@Param("userId") Long userId);
+
+    /** 月度热力矩阵 */
+    List<Map<String, Object>> selectMonthlyData(@Param("userId") Long userId);
+
+    /** 打卡热力图数据 */
+    List<Map<String, Object>> selectCheckinMap(@Param("userId") Long userId);
+
+    /** 时间轴聚合 */
+    List<Map<String, Object>> selectTimeline(@Param("userId") Long userId);
+
+    /** 年度报告基础统计 */
+    Map<String, Object> selectAnnualReport(@Param("userId") Long userId, @Param("year") String year);
+
+    /** 某城市记录数 */
+    Integer countByCity(@Param("userId") Long userId, @Param("cityName") String cityName);
+
+    IPage<SkyRecord> selectPageWithFilter(Page<SkyRecord> page,
+                                         @Param("userId") Long userId,
+                                         @Param("cityName") String cityName,
+                                         @Param("weatherDesc") String weatherDesc,
+                                         @Param("minScore") Double minScore,
+                                         @Param("maxScore") Double maxScore,
+                                         @Param("keyword") String keyword,
+                                         @Param("startDate") String startDate,
+                                         @Param("endDate") String endDate);
+}

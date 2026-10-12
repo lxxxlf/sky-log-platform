@@ -1,0 +1,20 @@
+# Render Blueprint —— 免费版部署
+# 使用：Render 控制台 → New → Blueprint → 选择本仓库
+services:
+  - type: web
+    name: sky-log-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/weather/sunset-score?cloudLow=0&cloudMid=0&cloudHigh=0&precipitation=0&windSpeed=0&visibility=20000
+    envVars:
+      - key: JAVA_TOOL_OPTIONS
+        value: -Xmx512m
+      - key: SKY_DEMO
+        value: "true"
+      # —— 以下敏感项在 Render Dashboard 手动填，不要提交真实值 ——
+      - key: SKY_DEEPSEEK_KEY
+        sync: false
+      - key: WEATHER_API_BASE
+        value: https://archive-api.open-meteo.com/v1/archive

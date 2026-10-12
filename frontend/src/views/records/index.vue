@@ -1,0 +1,697 @@
+<template>
+  <div class="album-page page-container">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">天空相册</h2>
+        <p class="page-desc">上传照片后自动关联拍摄时刻的气象数据，共 {{ total }} 条记录</p>
+      </div>
+      <el-button type="primary" :icon="Plus" @click="openUpload">上传天空照片</el-button>
+    </div>
+
+    <!-- 筛选条 -->
+    <div class="filter-bar">
+      <el-select v-model="query.city" placeholder="全部城市" clearable style="width: 130px" @change="search">
+        <el-option v-for="c in cities" :key="c" :label="c" :value="c" />
+      </el-select>
+      <el-select v-model="query.weatherDesc" placeholder="全部天气" clearable style="width: 120px" @change="search">
+        <el-option v-for="w in ['晴', '多云', '阴', '雨']" :key="w" :label="w" :value="w" />
+      </el-select>
+      <div class="score-filter">
+        <span class="label">晚霞指数</span>
+        <el-slider
+          v-model="scoreRange"
+          range
+          :min="0"
+          :max="100"
+          :step="5"
+          :marks="{ 0: '0', 50: '50', 100: '100' }"
+          :style="{ width: '220px' }"
+          @change="search"
+        />
+      </div>
+      <el-date-picker
+        v-model="dateRange"
+        type="daterange"
+        range-separator="至"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        style="width: 240px"
+        @change="search"
+      />
+      <el-input
+        v-model="query.keyword"
+        placeholder="搜索标题 / 描述 / 城市"
+        clearable
+        style="width: 220px"
+        @keyup.enter="search"
+        @clear="search"
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <el-button :icon="Refresh" @click="reset">重置</el-button>
+    </div>
+
+    <!-- 卡片流 -->
+    <div v-loading="loading" class="record-grid">
+      <div v-for="r in list" :key="r.id" class="record-card" @click="$router.push(`/records/${r.id}`)">
+        <div class="card-img">
+          <el-image :src="r.imageUrl" fit="cover" lazy />
+          <div class="score-badge" :style="{ background: scoreBg(r.sunsetScore) }">{{ r.sunsetScore }}</div>
+          <div v-if="r.featured" class="featured-tag">精选</div>
+        </div>
+        <div class="card-body">
+          <div class="card-title">{{ r.title }}</div>
+          <div class="card-meta">
+            <span><el-icon><Clock /></el-icon> {{ r.shootTime.slice(0, 10) }}</span>
+            <span><el-icon><Location /></el-icon> {{ r.cityName }}</span>
+          </div>
+          <div class="card-weather">
+            <el-tag size="small" :type="weatherTagType(r.weatherDesc)" effect="light">{{ r.weatherDesc }}</el-tag>
+            <span class="w-item">云量 {{ r.cloudCover }}%</span>
+            <span class="w-item">{{ r.temperature }}℃</span>
+            <span class="w-item">{{ r.humidity }}%RH</span>
+          </div>
+          <div class="card-tags">
+            <el-tag v-for="t in r.tags.slice(0, 3)" :key="t" size="small" effect="plain" type="info">{{ t }}</el-tag>
+          </div>
+        </div>
+        <div class="card-actions" @click.stop>
+          <el-button link size="small" :icon="Star" @click="like(r)">
+            {{ r.likeCount }}
+          </el-button>
+          <el-popconfirm title="确定删除这条记录？" @confirm="remove(r)">
+            <template #reference>
+              <el-button link size="small" :icon="Delete" />
+            </template>
+          </el-popconfirm>
+        </div>
+      </div>
+    </div>
+
+    <el-empty v-if="!loading && !list.length" description="还没有天空记录，点右上角上传第一张吧" />
+
+    <div v-if="total > 0" class="pager">
+      <el-pagination
+        v-model:current-page="query.page"
+        :page-size="query.size"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        :page-sizes="[12, 24, 48]"
+        @current-change="load"
+        @size-change="search"
+      />
+    </div>
+
+    <!-- 上传弹窗 -->
+    <el-dialog v-model="uploadVisible" title="上传天空照片" width="720px" destroy-on-close>
+      <el-steps :active="step" align-center finish-status="success" style="margin-bottom: 22px">
+        <el-step title="选择照片" />
+        <el-step title="拍摄信息" />
+        <el-step title="气象绑定" />
+        <el-step title="完成" />
+      </el-steps>
+
+      <!-- Step 1 -->
+      <div v-show="step === 0">
+        <el-upload
+          drag
+          multiple
+          :auto-upload="false"
+          :show-file-list="true"
+          :on-change="onFileChange"
+          :limit="1"
+          accept="image/*"
+          class="upload-dragger"
+        >
+          <div v-if="!fileInfo.url">
+            <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+            <div class="el-upload__text">将照片拖到此处，或 <em>点击选择</em></div>
+            <div class="el-upload__tip">支持 JPG / PNG，上传后会自动解析 EXIF 拍摄时间</div>
+          </div>
+          <div v-else class="preview-box">
+            <el-image :src="fileInfo.url" fit="contain" />
+          </div>
+        </el-upload>
+        <el-alert
+          v-if="fileInfo.exifTime"
+          type="success"
+          :closable="false"
+          show-icon
+          style="margin-top: 12px"
+          :title="`已从照片 EXIF 读取拍摄时间：${fileInfo.exifTime}`"
+        />
+        <el-alert
+          v-else-if="fileInfo.name"
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-top: 12px"
+          title="未能读取到 EXIF 拍摄时间，请在下一步手动选择"
+        />
+      </div>
+
+      <!-- Step 2 -->
+      <div v-show="step === 1">
+        <el-form label-width="90px">
+          <el-form-item label="标题">
+            <el-input v-model="form.title" placeholder="给这张天空起个名字" />
+          </el-form-item>
+          <el-form-item label="描述">
+            <el-input v-model="form.description" type="textarea" :rows="3" placeholder="拍摄思路、器材、参数…" />
+          </el-form-item>
+          <el-form-item label="拍摄时间" required>
+            <el-date-picker
+              v-model="form.shootTime"
+              type="datetime"
+              placeholder="选择拍摄时间"
+              style="width: 100%"
+              format="YYYY-MM-DD HH:mm:ss"
+            />
+          </el-form-item>
+          <el-form-item label="拍摄地点">
+            <div class="locate-row">
+              <el-input v-model="form.cityName" placeholder="城市名，如 杭州" style="width: 180px" />
+              <el-button :icon="Aim" @click="locate">浏览器定位</el-button>
+              <el-button :icon="MapLocation" @click="mapPickVisible = true">地图选点</el-button>
+            </div>
+            <div v-if="form.latitude" class="locate-result">
+              已定位：{{ form.latitude.toFixed(4) }}, {{ form.longitude.toFixed(4) }}（{{ form.cityName }}）
+            </div>
+            <el-alert
+              v-else-if="locating"
+              type="info"
+              :closable="false"
+              show-icon
+              title="正在获取位置…"
+              style="margin-top: 8px"
+            />
+          </el-form-item>
+          <el-form-item label="标签">
+            <el-select v-model="form.tags" multiple filterable allow-create placeholder="选择或输入标签" style="width: 100%">
+              <el-option v-for="t in allTags" :key="t" :label="t" :value="t" />
+            </el-select>
+          </el-form-item>
+        </el-form>
+      </div>
+
+      <!-- Step 3 -->
+      <div v-show="step === 2">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="当前为 Mock 演示模式，以下气象数据为模拟值。接入 Open-Meteo 后将由后端按拍摄时间与经纬度自动拉取真实数据。"
+          style="margin-bottom: 16px"
+        />
+        <el-form label-width="100px">
+          <el-row :gutter="12">
+            <el-col v-for="f in weatherFields" :key="f.key" :span="8">
+              <el-form-item :label="f.label">
+                <el-input-number
+                  v-model="form[f.key]"
+                  :min="f.min"
+                  :max="f.max"
+                  :step="f.step"
+                  :precision="f.precision"
+                  controls-position="right"
+                  style="width: 100%"
+                />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-form-item label="能见度(米)">
+            <el-slider v-model="form.visibility" :min="1000" :max="30000" :step="500" show-input />
+          </el-form-item>
+          <el-alert
+            type="success"
+            :closable="false"
+            show-icon
+            :title="`按当前参数，规则引擎计算的晚霞出片指数：${calcScore()} 分`"
+          />
+        </el-form>
+      </div>
+
+      <!-- Step 4 -->
+      <div v-show="step === 3" class="success-step">
+        <el-result icon="success" title="记录保存成功" :sub-title="`气象数据已绑定，晚霞出片指数 ${calcScore()} 分`">
+          <template #extra>
+            <el-button type="primary" @click="finishAndView">查看这条记录</el-button>
+            <el-button @click="finishAndNew">继续上传</el-button>
+          </template>
+        </el-result>
+      </div>
+
+      <template #footer>
+        <div class="dialog-footer" v-if="step < 3">
+          <el-button v-if="step > 0" @click="step--">上一步</el-button>
+          <el-button @click="uploadVisible = false">取消</el-button>
+          <el-button type="primary" :disabled="step === 0 && !fileInfo.url" @click="next">
+            {{ step === 2 ? '保存记录' : '下一步' }}
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 地图选点（Mock 版：模拟点击城市） -->
+    <el-dialog v-model="mapPickVisible" title="地图选点" width="560px">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="接入高德地图 Key 后，此处为真实地图点选 + 逆地理编码。当前 Mock 版可直接选择城市。"
+        style="margin-bottom: 14px"
+      />
+      <div class="city-grid">
+        <el-button
+          v-for="c in cities"
+          :key="c"
+          :type="form.cityName === c ? 'primary' : 'default'"
+          @click="pickCity(c)"
+        >
+          {{ c }}
+        </el-button>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Refresh, Search, UploadFilled, Aim, MapLocation, Star, Delete, Clock, Location } from '@element-plus/icons-vue'
+import { recordApi, analysisApi } from '@/api'
+
+const router = useRouter()
+const loading = ref(false)
+const list = ref([])
+const total = ref(0)
+const cities = ref([])
+const uploadVisible = ref(false)
+const mapPickVisible = ref(false)
+const step = ref(0)
+const locating = ref(false)
+const scoreRange = ref([0, 100])
+const dateRange = ref([])
+const fileInfo = reactive({ url: '', name: '', exifTime: '' })
+const allTags = ['晚霞', '朝霞', '火烧云', '层积云', '积云', '卷云', '星空', '彩虹', '蓝调时刻', '云海']
+
+const query = reactive({ page: 1, size: 12, city: '', weatherDesc: '', keyword: '' })
+const form = reactive({
+  title: '',
+  description: '',
+  shootTime: '',
+  cityName: '',
+  latitude: null,
+  longitude: null,
+  tags: [],
+  temperature: 18,
+  humidity: 60,
+  cloudCover: 55,
+  cloudLow: 15,
+  cloudMid: 25,
+  cloudHigh: 15,
+  windSpeed: 8,
+  precipitation: 0,
+  visibility: 15000,
+  sunrise: '',
+  sunset: ''
+})
+
+const weatherFields = [
+  { key: 'temperature', label: '温度℃', min: -40, max: 60, step: 1, precision: 1 },
+  { key: 'humidity', label: '湿度%', min: 0, max: 100, step: 1, precision: 0 },
+  { key: 'cloudCover', label: '总云量%', min: 0, max: 100, step: 1, precision: 0 },
+  { key: 'cloudLow', label: '低云%', min: 0, max: 100, step: 1, precision: 0 },
+  { key: 'cloudMid', label: '中云%', min: 0, max: 100, step: 1, precision: 0 },
+  { key: 'cloudHigh', label: '高云%', min: 0, max: 100, step: 1, precision: 0 },
+  { key: 'windSpeed', label: '风速km/h', min: 0, max: 120, step: 1, precision: 1 },
+  { key: 'precipitation', label: '降水mm', min: 0, max: 60, step: 1, precision: 1 }
+]
+
+function scoreBg(score) {
+  if (score >= 80) return 'rgba(22,163,74,0.92)'
+  if (score >= 60) return 'rgba(59,130,246,0.92)'
+  if (score >= 40) return 'rgba(245,158,11,0.92)'
+  return 'rgba(148,163,184,0.92)'
+}
+
+function weatherTagType(w) {
+  return { 晴: 'warning', 多云: 'primary', 阴: 'info', 雨: 'success' }[w] || 'info'
+}
+
+function calcScore() {
+  const combo = Math.min(form.cloudHigh * 0.55 + form.cloudMid * 0.45, 100)
+  const windScore = form.windSpeed <= 15 ? 100 - form.windSpeed * 2 : Math.max(0, 70 - (form.windSpeed - 15) * 4)
+  const s =
+    combo * 0.45 +
+    Math.max(0, 100 - form.precipitation * 40) * 0.25 +
+    windScore * 0.15 +
+    Math.min(form.visibility / 20000, 1) * 100 * 0.15
+  return Math.round(Math.min(100, Math.max(0, s)))
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await recordApi.getRecords({
+      ...query,
+      minScore: scoreRange.value[0],
+      maxScore: scoreRange.value[1],
+      startDate: dateRange.value?.[0] || '',
+      endDate: dateRange.value?.[1] || ''
+    })
+    list.value = res.data.list
+    total.value = res.data.total
+  } finally {
+    loading.value = false
+  }
+}
+
+function search() {
+  query.page = 1
+  load()
+}
+
+function reset() {
+  query.city = ''
+  query.weatherDesc = ''
+  query.keyword = ''
+  scoreRange.value = [0, 100]
+  dateRange.value = []
+  search()
+}
+
+async function like(r) {
+  const res = await recordApi.toggleLike(r.id)
+  r.likeCount = res.data.likeCount
+  ElMessage.success(res.data.liked ? '已点赞' : '已取消点赞')
+}
+
+async function remove(r) {
+  await recordApi.deleteRecord(r.id)
+  ElMessage.success('删除成功')
+  load()
+}
+
+function openUpload() {
+  step.value = 0
+  fileInfo.url = ''
+  fileInfo.name = ''
+  fileInfo.exifTime = ''
+  Object.assign(form, {
+    title: '',
+    description: '',
+    shootTime: '',
+    cityName: '',
+    latitude: null,
+    longitude: null,
+    tags: []
+  })
+  uploadVisible.value = true
+}
+
+// Mock 版 EXIF 解析：直接用当前时间模拟
+function onFileChange(file) {
+  fileInfo.url = URL.createObjectURL(file.raw)
+  fileInfo.name = file.name
+  fileInfo.exifTime = ''
+  form.title = file.name.replace(/\.[^.]+$/, '')
+  const now = new Date()
+  form.shootTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')} 18:${String(Math.floor(Math.random() * 60)).padStart(2, '0')}:00`
+}
+
+const CITY_COORDS = {
+  北京: [39.9042, 116.4074],
+  上海: [31.2304, 121.4737],
+  杭州: [30.2741, 120.1551],
+  成都: [30.5728, 104.0668],
+  广州: [23.1291, 113.2644],
+  西安: [34.3416, 108.9398],
+  武汉: [30.5928, 114.3055],
+  青岛: [36.0671, 120.3826],
+  昆明: [25.0389, 102.7183],
+  厦门: [24.4798, 118.0894]
+}
+
+function locate() {
+  locating.value = true
+  if (!navigator.geolocation) {
+    ElMessage.warning('当前浏览器不支持定位，已回退到默认城市')
+    form.cityName = '杭州'
+    const c = CITY_COORDS['杭州']
+    form.latitude = c[0]
+    form.longitude = c[1]
+    locating.value = false
+    return
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      form.latitude = pos.coords.latitude
+      form.longitude = pos.coords.longitude
+      const hit = Object.keys(CITY_COORDS).find((c) => {
+        const d = Math.hypot(CITY_COORDS[c][0] - form.latitude, CITY_COORDS[c][1] - form.longitude)
+        return d < 2
+      })
+      form.cityName = hit || '当前位置'
+      ElMessage.success('定位成功')
+      locating.value = false
+    },
+    () => {
+      ElMessage.warning('定位失败，请手动选择城市')
+      locating.value = false
+    },
+    { timeout: 5000 }
+  )
+}
+
+function pickCity(c) {
+  form.cityName = c
+  form.latitude = CITY_COORDS[c][0]
+  form.longitude = CITY_COORDS[c][1]
+  mapPickVisible.value = false
+}
+
+async function next() {
+  if (step.value === 1 && !form.shootTime) {
+    ElMessage.warning('请选择拍摄时间')
+    return
+  }
+  if (step.value === 1 && !form.cityName) {
+    ElMessage.warning('请填写拍摄地点')
+    return
+  }
+  if (step.value === 2) {
+    const res = await recordApi.createRecord({ ...form, imageSeed: Date.now() % 9999 })
+    lastCreatedId.value = res.data.id
+    step.value = 3
+    return
+  }
+  step.value++
+}
+
+const lastCreatedId = ref(null)
+
+function finishAndView() {
+  uploadVisible.value = false
+  router.push(`/records/${lastCreatedId.value}`)
+  search()
+}
+
+function finishAndNew() {
+  uploadVisible.value = false
+  search()
+  openUpload()
+}
+
+onMounted(async () => {
+  const res = await analysisApi.getSummary()
+  cities.value = [...new Set(res.data ? [] : [])]
+  const p = await recordApi.getRecords({ page: 1, size: 1 })
+  void p
+  const all = await recordApi.getRecords({ page: 1, size: 500 })
+  cities.value = [...new Set(all.data.list.map((i) => i.cityName))]
+  load()
+})
+</script>
+
+<style scoped lang="scss">
+.filter-bar {
+  background: #fff;
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.score-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+
+  .label {
+    font-size: 13px;
+    color: var(--sk-text-secondary);
+    white-space: nowrap;
+  }
+}
+
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  min-height: 200px;
+}
+
+.record-card {
+  background: #fff;
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius);
+  overflow: hidden;
+  cursor: pointer;
+  transition: box-shadow 0.18s, transform 0.18s;
+
+  &:hover {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+    transform: translateY(-2px);
+  }
+}
+
+.card-img {
+  position: relative;
+  height: 168px;
+  background: #e5e7eb;
+
+  .el-image {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+}
+
+.score-badge {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  backdrop-filter: blur(2px);
+}
+
+.featured-tag {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 0 10px 10px 0;
+}
+
+.card-body {
+  padding: 12px 14px;
+}
+
+.card-title {
+  font-size: 14px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 6px;
+}
+
+.card-meta {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--sk-text-secondary);
+  margin-bottom: 8px;
+
+  span {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+}
+
+.card-weather {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--sk-text-secondary);
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.card-tags {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.card-actions {
+  border-top: 1px solid var(--sk-border);
+  padding: 6px 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.pager {
+  margin-top: 18px;
+  display: flex;
+  justify-content: center;
+}
+
+.upload-dragger {
+  :deep(.el-upload-dragger) {
+    padding: 26px;
+  }
+}
+
+.preview-box {
+  height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .el-image {
+    max-width: 100%;
+    max-height: 100%;
+  }
+}
+
+.locate-row {
+  display: flex;
+  gap: 8px;
+}
+
+.locate-result {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--sk-primary);
+}
+
+.city-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.success-step {
+  padding: 0;
+}
+</style>
