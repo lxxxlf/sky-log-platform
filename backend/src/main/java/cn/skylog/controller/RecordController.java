@@ -6,6 +6,7 @@ import cn.skylog.dto.CreateRecordDTO;
 import cn.skylog.dto.RecordQuery;
 import cn.skylog.entity.SkyRecord;
 import cn.skylog.service.RecordService;
+import cn.skylog.util.ExifReader;
 import cn.skylog.vo.PageResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -72,6 +74,9 @@ public class RecordController {
             return Result.error("请选择要上传的照片");
         }
         CreateRecordDTO dto = parseMeta(metaJson);
+        // 兜底：前端已解析过一次 EXIF，但照片被平台压缩/转存时前端可能读不到，
+        // 这里从原始文件再取一次拍摄时间，避免只能手动补录
+        fillShootTimeFromExif(dto, file);
         String imageUrl = saveFile(file);
         SkyRecord record = recordService.createRecord(dto, userId, imageUrl);
 
@@ -186,12 +191,15 @@ public class RecordController {
      * <p>注意：必须用 Spring 容器里配置好的 ObjectMapper（已注册 JavaTimeModule），
      * 直接 new ObjectMapper() 无法解析 LocalDateTime 字段（如 shootTime），
      * 会导致整个 meta 被丢弃、记录只有文件名没有其他信息。</p>
+     *
+     * <p>这里刻意不把 shootTime 兜底成当前时间，而是留给
+     * {@link #fillShootTimeFromExif} 先尝试从照片里读真实拍摄时间，
+     * 读不到才由 Service 层用当前时间收底。</p>
      */
     private CreateRecordDTO parseMeta(String metaJson) {
         if (metaJson == null || metaJson.isBlank()) {
-            CreateRecordDTO dto = new CreateRecordDTO();
-            dto.setShootTime(LocalDateTime.now());
-            return dto;
+            // shootTime 留空，等EXIF 兜底或 Service 层收底
+            return new CreateRecordDTO();
         }
         try {
             return objectMapper.readValue(metaJson, CreateRecordDTO.class);
@@ -200,6 +208,27 @@ public class RecordController {
             log.warn("meta JSON 解析失败，已降级为仅图片记录。原因: {}", e.getMessage());
             log.debug("原始 meta: {}", metaJson);
             throw new cn.skylog.common.exception.BusinessException("照片信息解析失败，请重试");
+        }
+    }
+
+    /**
+     * 当 meta 里没有拍摄时间时，从上传文件里读EXIF 兜底
+     *
+     * <p>前端已解析过一次，但照片经平台压缩（如微信/QQ 传输）或格式转存后
+     * APP1 段可能丢失；此时由后端从原始文件再取一次。
+     * 读取失败不报错，只是保持原有时间。</p>
+     */
+    private void fillShootTimeFromExif(CreateRecordDTO dto, MultipartFile file) {
+        if (dto.getShootTime() != null || file == null || file.isEmpty()) {
+            return;
+        }
+        try (InputStream in = file.getInputStream()) {
+            ExifReader.readShootTime(in).ifPresent(time -> {
+                dto.setShootTime(time);
+                log.info("已从照片 EXIF 读取拍摄时间：{}", time);
+            });
+        } catch (Exception e) {
+            log.debug("从照片 EXIF 读取拍摄时间失败: {}", e.toString());
         }
     }
 

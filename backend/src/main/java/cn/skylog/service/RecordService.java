@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +84,9 @@ public class RecordService {
         record.setTitle(dto.getTitle());
         record.setDescription(dto.getDescription());
         record.setImageUrl(imageUrl);
-        record.setShootTime(dto.getShootTime());
+        // shoot_time 是 NOT NULL 列，而 DTO 允许不填
+        //（前端 EXIF 解析失败、后端兜底也没读到时会是 null），这里用当前时间收底
+        record.setShootTime(dto.getShootTime() == null ? LocalDateTime.now() : dto.getShootTime());
         record.setPointId(dto.getPointId());
         record.setCityName(dto.getCityName());
         record.setLatitude(dto.getLatitude());
