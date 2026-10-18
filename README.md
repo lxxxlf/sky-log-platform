@@ -204,7 +204,11 @@ mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dsky.demo=true"
 
 > 首次启动会自动建表并生成 168 条近一年的演示记录、10 个拍摄点、8 篇知识库文章。
 > 想清空重来：删除 `backend/data/` 目录后重启。
-> 不想造数据：加参数 `-Dsky.demo=false`
+> 不想造数据：加参数 `-Dsky.demo=false`（Render 等平台设环境变量 `SKY_DEMO=false` 等效）。
+>
+> H2 控制台默认**关闭**——公网部署时 `/h2-console` 能直接执行 SQL，有被清库风险。
+> 本地想查库时加 `-Dspring.h2.console.enabled=true`，访问 <http://127.0.0.1:8080/h2-console>
+>（JDBC URL 填 `jdbc:h2:file:./data/skylog`，用户名 `sa`，密码空）。
 
 ### 2. 启动前端
 

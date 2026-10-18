@@ -6,7 +6,7 @@
 |---|---|---|
 | 前端 | GitHub Pages | GitHub Actions 自动构建部署 |
 | 后端 | Render 免费版 | Docker 镜像自动部署 |
-| 数据库 | Render PostgreSQL / Neon | 仅需表结构，不含图片 |
+| 数据库 | H2 文件库（容器内） | 演示用免安装；切换 MySQL/PostgreSQL 见下文「数据库说明」 |
 
 ---
 
@@ -32,7 +32,8 @@ git push -u origin main
 
 1. Render 控制台 → New → Blueprint
 2. 选择本仓库，`render.yaml` 会被自动识别
-3. Render 会提示填写 `SKY_DEEPSEEK_KEY`（可留空，留空则 AI 降级为规则引擎）
+3. Render 会提示填写 `DEEPSEEK_API_KEY`（可留空，留空则 AI 降级为规则引擎）；
+   `SK_JWT_SECRET` 已配置为自动生成，无需手动填写
 
 ### 方式 B：手动
 
@@ -43,8 +44,9 @@ git push -u origin main
 
    | 变量 | 必填 | 说明 |
    |---|---|---|
-   | `SKY_DEEPSEEK_KEY` | 否 | 留空则 AI 走规则引擎 |
+   | `DEEPSEEK_API_KEY` | 否 | 留空则 AI 走规则引擎 |
    | `SKY_DEMO` | 否 | 演示数据开关，线上建议 `true` |
+   | `SK_JWT_SECRET` | 建议 | JWT 签名密钥，不填则用代码默认值（生产必须改） |
    | `JAVA_TOOL_OPTIONS` | 否 | 建议 `-Xmx512m`，免费版内存小 |
 
 5. 部署成功后拿到地址：`https://sky-log-backend.onrender.com`
@@ -115,9 +117,9 @@ localhost
 | 高德 JS API Key | 高德开放平台 | https://console.amap.com/dev/key/app | 应用类型选「Web端(JS API)」 |
 | securityJsCode | 同上 | 同页面「安全」页签 | 2.0 版本必填 |
 | DeepSeek API Key | DeepSeek 平台 | https://platform.deepseek.com/api_keys | 需充值（最低约 1 元），或暂留空用规则引擎 |
-| GitHub Token | GitHub | https://github.com/settings/tokens | 仅推送镜像到 Docker Hub 时需要 |
 
 > 气象数据用 **Open-Meteo**，完全免费且无需 Key，无需申请。
+> GitHub Token **不需要**：后端由 Render 直接用仓库里的 Dockerfile 构建，不推镜像仓库。
 
 ---
 
