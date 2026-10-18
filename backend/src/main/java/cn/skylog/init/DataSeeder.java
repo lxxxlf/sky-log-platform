@@ -77,8 +77,14 @@ public class DataSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (Boolean.parseBoolean(System.getProperty("sky.demo", "true"))) {
+        // 演示数据开关：JVM 系统属性 -Dsky.demo=false 优先，
+        // 其次环境变量 SKY_DEMO=false（Render 等平台只能设环境变量，设不了 JVM 属性）
+        String demoFlag = System.getProperty("sky.demo",
+                System.getenv().getOrDefault("SKY_DEMO", "true"));
+        if (Boolean.parseBoolean(demoFlag)) {
             seedIfEmpty();
+        } else {
+            log.info("sky.demo 已关闭，跳过演示数据生成");
         }
     }
 

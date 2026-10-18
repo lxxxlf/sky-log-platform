@@ -29,7 +29,9 @@ spring:
 
   h2:
     console:
-      enabled: true
+      # 默认关闭：部署到公网（如 Render）时任何人打开 /h2-console 都能直接执行 SQL，
+      # 有被清库的风险。本地开发想用控制台时加 -Dspring.h2.console.enabled=true
+      enabled: ${H2_CONSOLE_ENABLED:false}
       path: /h2-console
     # 启动时自动执行建表脚本（schema.sql 幂等，只在表不存在时创建）
     # MySQL 场景改为 spring.sql.init.mode=always 并确保 classpath 下有同名脚本
@@ -70,7 +72,8 @@ sky:
     expire-hours: 168
   weather:
     # Open-Meteo 归档接口：无需 API Key
-    archive-url: https://archive-api.open-meteo.com/v1/archive
+    # WEATHER_API_BASE 可由环境变量覆盖（Render 等平台换备用源时用）
+    archive-url: ${WEATHER_API_BASE:https://archive-api.open-meteo.com/v1/archive}
     forecast-url: https://api.open-meteo.com/v1/forecast
     geocode-url: https://geocoding-api.open-meteo.com/v1/search
     # 气象数据缓存时长（分钟），同一时刻同一坐标 10 分钟内复用
@@ -83,7 +86,8 @@ sky:
     enabled: true
     timeout-seconds: 10
   upload:
-    dir: ./uploads/
+    # SKY_UPLOAD_DIR 支持环境变量覆盖（Dockerfile 里已设为 /app/uploads）
+    dir: ${SKY_UPLOAD_DIR:./uploads/}
     # 单日上传上限
     daily-limit: 30
   sunset:

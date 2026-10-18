@@ -11,10 +11,17 @@ services:
     envVars:
       - key: JAVA_TOOL_OPTIONS
         value: -Xmx512m
+      # 演示数据开关：true = 库为空时自动造 168 条记录 / 10 个拍摄点 / 8 篇文章
+      # （注意：Render 免费版文件系统不持久，重启后 H2 会重置，靠这个变量重新造数）
       - key: SKY_DEMO
         value: "true"
+      # JWT 签名密钥：交给 Render 自动生成，不要提交真实值
+      - key: SK_JWT_SECRET
+        generateValue: true
       # —— 以下敏感项在 Render Dashboard 手动填，不要提交真实值 ——
-      - key: SKY_DEEPSEEK_KEY
+      # 变量名必须与 application.yml 的 ${DEEPSEEK_API_KEY} 一致，改名前先改代码
+      - key: DEEPSEEK_API_KEY
         sync: false
+      # 气象接口源，一般不用改；换备用源时在这里覆盖
       - key: WEATHER_API_BASE
         value: https://archive-api.open-meteo.com/v1/archive
