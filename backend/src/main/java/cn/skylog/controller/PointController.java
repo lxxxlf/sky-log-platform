@@ -44,6 +44,7 @@ public class PointController {
             m.put("latitude", p.getLatitude());
             m.put("longitude", p.getLongitude());
             m.put("coordSystem", p.getCoordSystem());
+            m.put("isDefault", p.getIsDefault());
             m.put("address", p.getAddress());
             m.put("count", records.size());
             m.put("avgScore", records.stream()

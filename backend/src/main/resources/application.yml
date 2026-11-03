@@ -78,6 +78,9 @@ sky:
     geocode-url: https://geocoding-api.open-meteo.com/v1/search
     # 气象数据缓存时长（分钟），同一时刻同一坐标 10 分钟内复用
     cache-minutes: 10
+    # 预报接口未传坐标时的默认位置（仪表盘 / AI 助手概览用）
+    default-lat: ${WEATHER_DEFAULT_LAT:31.2304}
+    default-lon: ${WEATHER_DEFAULT_LON:121.4737}
   ai:
     # DeepSeek 接口；不配置 Key 时自动降级到规则引擎
     base-url: https://api.deepseek.com

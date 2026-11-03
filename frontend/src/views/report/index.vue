@@ -148,7 +148,8 @@ function print() {
 onMounted(async () => {
   loading.value = true
   try {
-    const res = await analysisApi.getAnnualReport('2026')
+    // 默认看当前自然年的报告，避免跨年后页面空白
+    const res = await analysisApi.getAnnualReport(String(new Date().getFullYear()))
     Object.assign(data, res.data)
   } finally {
     loading.value = false

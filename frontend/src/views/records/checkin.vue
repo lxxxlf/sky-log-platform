@@ -26,7 +26,7 @@
 
     <div class="panel-card">
       <div class="panel-title">
-        <span>2026 年记录分布</span>
+        <span>{{ currentYear }} 年记录分布</span>
         <div class="legend">
           <span>少</span>
           <i v-for="l in 5" :key="l" :style="{ background: levelColor(l - 1) }" />
@@ -66,13 +66,16 @@ const raw = ref([])
 
 const weekLabels = ['一', '', '三', '', '五', '', '日']
 
-// 生成 2026 全年日历网格
+// 当前自然年（不要硬编码年份，否则跨年之后热力图会整体空白）
+const currentYear = new Date().getFullYear()
+
+// 生成当前年份全年日历网格
 const cells = computed(() => {
   const map = {}
   raw.value.forEach((i) => (map[i.date] = i))
   const out = []
-  const start = new Date('2026-01-01')
-  const end = new Date('2026-12-31')
+  const start = new Date(currentYear, 0, 1)
+  const end = new Date(currentYear, 11, 31)
   const cur = new Date(start)
   // 对齐到周一
   const dayOffset = (cur.getDay() + 6) % 7
@@ -100,7 +103,7 @@ const cells = computed(() => {
 const monthLabels = computed(() => {
   const labels = []
   for (let m = 0; m < 12; m++) {
-    const first = new Date(2026, m, 1)
+    const first = new Date(currentYear, m, 1)
     const dayOffset = (first.getDay() + 6) % 7
     labels.push({ label: `${m + 1}月`, offset: m * 4.4285 * 14 + dayOffset * 14 })
   }

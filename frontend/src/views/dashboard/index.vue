@@ -124,7 +124,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import echarts from '@/utils/echarts'
 import { Plus } from '@element-plus/icons-vue'
-import { analysisApi, recordApi, aiApi } from '@/api'
+import { analysisApi, recordApi, aiApi, pointApi } from '@/api'
 import { useUserStore } from '@/store/user'
 
 const router = useRouter()
@@ -270,18 +270,35 @@ function onResize() {
 }
 
 onMounted(async () => {
-  const [s, p, b, l, f] = await Promise.all([
+  // 用 allSettled 而不是 all：任一卡片接口抖动只影响它自己，
+  // 不再出现「一个请求失败整页数据全空、只弹系统繁忙」
+  const [s, p, b, l, pts] = await Promise.allSettled([
     analysisApi.getSummary(),
     analysisApi.getWeatherPie(),
     analysisApi.getBestDays(5),
     recordApi.getRecords({ page: 1, size: 5 }),
-    aiApi.getSunsetForecast()
+    pointApi.getPoints()
   ])
-  summary.value = s.data
-  pie.value = p.data
-  bestDays.value = b.data
-  latest.value = l.data.list
-  forecast.value = f.data
+  if (s.status === 'fulfilled') summary.value = s.value.data
+  if (p.status === 'fulfilled') pie.value = p.value.data
+  if (b.status === 'fulfilled') bestDays.value = b.value.data
+  if (l.status === 'fulfilled') latest.value = l.value.data.list
+
+  // 晚霞预测优先用用户的默认拍摄点坐标；没有点位时不传坐标，
+  // 后端会退到配置的默认城市（不会再 500）
+  const points = pts.status === 'fulfilled' ? (pts.value.data || []) : []
+  const defPoint = points.find((x) => x.isDefault) || points[0]
+  const coords = defPoint
+    ? { lat: defPoint.latitude, lon: defPoint.longitude }
+    : undefined
+  try {
+    const f = await aiApi.getSunsetForecast(coords)
+    forecast.value = f.data
+  } catch (e) {
+    // 预测只是概览卡片之一，失败就留空，不影响其他模块
+    forecast.value = []
+  }
+
   await loadTrend()
   renderPie()
   window.addEventListener('resize', onResize)

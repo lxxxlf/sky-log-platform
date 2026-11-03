@@ -1,6 +1,7 @@
 package cn.skylog.common.exception;
 
 import cn.skylog.common.result.Result;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -15,15 +16,25 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /** 出错请求的摘要（方法 + URI + 查询串），没有请求上下文时返回空串 */
+    private String reqInfo(HttpServletRequest request) {
+        if (request == null) return "";
+        String qs = request.getQueryString();
+        return " [" + request.getMethod() + " " + request.getRequestURI()
+                + (qs == null ? "" : "?" + qs) + "]";
+    }
+
     @ExceptionHandler(BusinessException.class)
-    public Result<Void> handleBusiness(BusinessException e) {
+    public Result<Void> handleBusiness(BusinessException e, HttpServletRequest request) {
+        log.warn("业务异常{}: {}", reqInfo(request), e.getMessage());
         return Result.error(e.getCode(), e.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public Result<Void> handleValid(MethodArgumentNotValidException e) {
+    public Result<Void> handleValid(MethodArgumentNotValidException e, HttpServletRequest request) {
         FieldError fieldError = e.getBindingResult().getFieldError();
         String msg = fieldError != null ? fieldError.getDefaultMessage() : "参数校验失败";
+        log.warn("参数校验失败{}: {}", reqInfo(request), msg);
         return Result.error(400, msg);
     }
 
@@ -33,9 +44,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public Result<Void> handleException(Exception e) {
+    public Result<Void> handleException(Exception e, HttpServletRequest request) {
         // 先打简要摘要，方便在乱码日志中定位；再打完整堆栈
-        log.error("系统异常: type={} message={}", e.getClass().getName(), e.getMessage());
+        log.error("系统异常{}: type={} message={}", reqInfo(request), e.getClass().getName(), e.getMessage());
         log.error("系统异常堆栈", e);
         // 开发期（debug=true）把根因回传前端，方便联调；生产环境仅提示通用文案
         boolean debug = Boolean.parseBoolean(System.getProperty("spring.profiles.active", "").contains("debug")

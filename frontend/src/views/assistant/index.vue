@@ -152,8 +152,13 @@ function send() {
 }
 
 onMounted(async () => {
-  const res = await aiApi.getSunsetForecast()
-  forecast.value = res.data
+  // 不传坐标时后端用默认城市；失败只留空预测卡片，不阻塞聊天区
+  try {
+    const res = await aiApi.getSunsetForecast()
+    forecast.value = res.data
+  } catch (e) {
+    forecast.value = []
+  }
   scroll()
 })
 </script>
