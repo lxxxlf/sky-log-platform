@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>天空状态记录与可视化平台 — 功能与代码对照演示</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --panel:#ffffff; --ink:#1f2937; --sub:#6b7280; --line:#e5e7eb;
+    --blue:#2563eb; --blue-soft:#eff6ff; --teal:#0d9488; --teal-soft:#f0fdfa;
+    --amber:#b45309; --amber-soft:#fffbeb; --code-bg:#0f172a; --code-ink:#e2e8f0;
+    --kw:#c084fc; --str:#86efac; --cm:#94a3b8; --num:#fbbf24; --ann:#7dd3fc; --fn:#67e8f9;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+  .wrap{display:flex;min-height:100vh}
+
+  /* 侧栏 */
+  aside{position:fixed;top:0;left:0;width:250px;height:100vh;background:#111827;color:#cbd5e1;overflow-y:auto;padding:22px 0}
+  aside h1{font-size:15px;color:#fff;padding:0 20px 4px;letter-spacing:.3px}
+  aside .sub{font-size:11px;color:#64748b;padding:0 20px 18px;border-bottom:1px solid #1f2937;margin-bottom:12px}
+  aside nav a{display:flex;gap:10px;align-items:center;padding:9px 20px;color:#94a3b8;text-decoration:none;font-size:13px;border-left:3px solid transparent;cursor:pointer}
+  aside nav a:hover{background:#1f2937;color:#e2e8f0}
+  aside nav a.active{background:#1e293b;color:#fff;border-left-color:#3b82f6;font-weight:600}
+  aside nav a .n{font-size:11px;color:#64748b;width:18px;text-align:right;font-variant-numeric:tabular-nums}
+  aside .foot{padding:18px 20px;font-size:11px;color:#475569;border-top:1px solid #1f2937;margin-top:14px}
+
+  /* 主区 */
+  main{margin-left:250px;flex:1;padding:40px 48px 80px;max-width:1500px}
+  section{display:none;animation:fade .25s ease}
+  section.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .eyebrow{display:inline-block;font-size:12px;font-weight:700;color:var(--blue);background:var(--blue-soft);padding:3px 11px;border-radius:20px;margin-bottom:12px}
+  h2{font-size:27px;letter-spacing:-.4px;margin-bottom:8px}
+  .lead{color:var(--sub);font-size:15px;max-width:900px;margin-bottom:26px}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 24px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.03)}
+  .card h3{font-size:16px;margin-bottom:12px;display:flex;align-items:center;gap:9px}
+  .card h3::before{content:"";width:4px;height:16px;background:var(--blue);border-radius:2px}
+
+  /* 流程链 */
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 4px}
+  .flow .node{background:var(--blue-soft);border:1px solid #bfdbfe;color:#1e40af;padding:7px 13px;border-radius:8px;font-size:13px;font-weight:600}
+  .flow .arr{color:#94a3b8;font-size:15px}
+  .flow .node.b{background:var(--teal-soft);border-color:#99f6e4;color:#115e59}
+
+  /* 文件徽标 */
+  .filebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;padding:8px 12px;margin:12px 0;font-size:12px}
+  .filebar .tag{background:#1e293b;color:#93c5fd;padding:2px 8px;border-radius:4px;font-family:Consolas,monospace}
+  .filebar .loc{color:var(--sub);font-family:Consolas,monospace}
+  .filebar .desc{color:#475569}
+
+  /* 代码块 */
+  .code{background:var(--code-bg);border-radius:10px;overflow:hidden;margin:12px 0 16px}
+  .code .hd{display:flex;justify-content:space-between;align-items:center;background:#1e293b;color:#94a3b8;font-size:11px;padding:8px 14px;font-family:Consolas,monospace}
+  .code .hd .path{color:#7dd3fc}
+  .code pre{padding:14px 0;overflow-x:auto;font-family:Consolas,"Courier New",monospace;font-size:12.5px;line-height:1.72;color:var(--code-ink)}
+  .code .ln{display:inline-block;width:46px;padding-right:12px;text-align:right;color:#475569;user-select:none;border-right:1px solid #1e293b;margin-right:14px}
+  .code .cl{white-space:pre;padding-right:20px}
+  .kw{color:var(--kw)} .str{color:var(--str)} .cm{color:var(--cm);font-style:italic} .num{color:var(--num)} .ann{color:var(--ann)} .fn{color:var(--fn)}
+
+  /* 讲解要点 */
+  .points{background:var(--amber-soft);border:1px solid #fde68a;border-radius:10px;padding:16px 20px;margin-top:6px}
+  .points h4{font-size:13px;color:var(--amber);margin-bottom:9px}
+  .points ul{padding-left:20px;font-size:13.5px;color:#78350f}
+  .points li{margin-bottom:6px}
+  .points code{background:#fef3c7;padding:1px 5px;border-radius:3px;font-size:12px}
+
+  .talk{background:var(--teal-soft);border-left:4px solid var(--teal);border-radius:0 8px 8px 0;padding:13px 18px;margin-top:14px;font-size:13.5px;color:#134e4a}
+  .talk b{color:#0f766e}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .mini{background:#f8fafc;border:1px solid var(--line);border-radius:9px;padding:14px 16px;font-size:13px}
+  .mini .t{font-weight:700;color:#334155;margin-bottom:5px;font-size:13.5px}
+  .mini .d{color:var(--sub)}
+
+  .kbd{display:inline-block;background:#e2e8f0;border:1px solid #cbd5e1;border-bottom-width:2px;border-radius:4px;padding:0 6px;font-size:11px;font-family:Consolas,monospace;color:#334155}
+  .navbtn{display:flex;justify-content:space-between;margin-top:34px;padding-top:18px;border-top:1px solid var(--line)}
+  .navbtn button{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:9px 18px;font-size:13px;color:#334155;cursor:pointer;font-family:inherit}
+  .navbtn button:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+  .navbtn button:disabled{opacity:.4;cursor:not-allowed}
+
+  .toc{columns:2;column-gap:28px}
+  .toc a{display:block;padding:7px 0;color:#1d4ed8;text-decoration:none;font-size:14px;border-bottom:1px dashed #e2e8f0;cursor:pointer}
+  .toc a:hover{color:#2563eb}
+  .stat{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
+  .stat div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 20px;text-align:center;min-width:110px}
+  .stat b{display:block;font-size:24px;color:var(--blue)}
+  .stat span{font-size:12px;color:var(--sub)}
+
+  @media print{
+    aside,.navbtn{display:none} main{margin:0;padding:0;max-width:none}
+    section{display:block!important;page-break-after:always;animation:none}
+    .code pre{font-size:10px} .card{box-shadow:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+  <h1>天空观测台 · 代码演示</h1>
+  <div class="sub">功能 ↔ 实现 对照手册</div>
+  <nav id="nav">
+    <a data-i="0" class="active"><span class="n">00</span>全局概览</a>
+    <a data-i="1"><span class="n">01</span>登录与鉴权</a>
+    <a data-i="2"><span class="n">02</span>上传主流程</a>
+    <a data-i="3"><span class="n">03</span>EXIF 时间解析</a>
+    <a data-i="4"><span class="n">04</span>气象自动绑定</a>
+    <a data-i="5"><span class="n">05</span>出片指数引擎</a>
+    <a data-i="6"><span class="n">06</span>AI 双引擎</a>
+    <a data-i="7"><span class="n">07</span>数据可视化</a>
+    <a data-i="8"><span class="n">08</span>社区与分享</a>
+    <a data-i="9"><span class="n">09</span>稳定性工程</a>
+  </nav>
+  <div class="foot">← → 键翻页 · Ctrl+P 打印成 PDF</div>
+</aside>
+
+<main>
+
+<!-- 00 概览 -->
+<section id="s0" class="active">
+  <span class="eyebrow">00 · ARCHITECTURE</span>
+  <h2>全局概览：技术栈与核心链路</h2>
+  <p class="lead">先讲清整体，再逐个功能钻进代码。这个项目最值得展示的是<strong>「照片 → EXIF 时间 → 历史气象 → 出片指数 → 可视化」</strong>这条完整数据链路，全部自研、无付费依赖。</p>
+
+  <div class="card">
+    <h3>技术栈</h3>
+    <div class="grid2">
+      <div class="mini"><div class="t">前端</div><div class="d">Vue 3 组合式 API · Vite 5 · Element Plus 2.8 · Pinia · ECharts 5 · 高德地图 JS API · 自研 EXIF 解析</div></div>
+      <div class="mini"><div class="t">后端</div><div class="d">Spring Boot 3.3.5 · Java 17 · MyBatis-Plus 3.5.9 · JWT · Knife4j · H2 文件库 · Open-Meteo · DeepSeek（可降级）</div></div>
+    </div>
+    <div class="stat">
+      <div><b>18</b><span>页面</span></div>
+      <div><b>40+</b><span>后端接口</span></div>
+      <div><b>11</b><span>数据表</span></div>
+      <div><b>0</b><span>付费 API 依赖</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>核心数据流（演示时对着这条链讲）</h3>
+    <div class="flow">
+      <span class="node">用户选照片</span><span class="arr">→</span>
+      <span class="node">前端 EXIF 读拍摄时间</span><span class="arr">→</span>
+      <span class="node">后端 EXIF 二次兜底</span><span class="arr">→</span>
+      <span class="node b">Open-Meteo 按时刻+坐标取历史气象</span><span class="arr">→</span>
+      <span class="node">规则引擎算出片指数</span><span class="arr">→</span>
+      <span class="node b">ECharts 图表 / 年度报告</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>本手册功能索引</h3>
+    <div class="toc" id="toc"></div>
+  </div>
+  <div class="talk"><b>开场话术：</b>“这个系统解决的是一个很具体的问题——拍了晚霞照片，却记不清那一刻的云量、风速、能见度。我们把照片和拍摄时刻的气象数据绑定归档，再用规则引擎算出‘出片指数’，让每一次拍摄都能被量化、被回顾。下面我按功能给大家看代码是怎么实现的。”</div>
+</section>
+
+<!-- 01 登录鉴权 -->
+<section id="s1">
+  <span class="eyebrow">01 · AUTH</span>
+  <h2>登录与 JWT 鉴权</h2>
+  <p class="lead">登录后签发 JWT，后续所有接口从 Authorization 头解析用户 ID。重点是<strong>鉴权收敛到一个工具方法</strong>，Controller 只调一句，不重复写解析逻辑。</p>
+
+  <div class="card">
+    <h3>签发 Token</h3>
+    <div class="filebar"><span class="tag">backend/.../common/util/JwtUtil.java</span><span class="loc">L38–50</span><span class="desc">claims 里带 userId / username / role，HMAC-SHA 签名</span></div>
+    <div class="code"><div class="hd"><span class="path">JwtUtil.java</span><span>Java</span></div><pre id="c1"></pre></div>
+    <h3>统一鉴权入口</h3>
+    <div class="filebar"><span class="tag">JwtUtil.java</span><span class="loc">L78–84</span><span class="desc">Token 无效直接抛 401 业务异常</span></div>
+    <div class="code"><div class="hd"><span class="path">JwtUtil.java</span><span>Java</span></div><pre id="c2"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li><code>generateToken</code> 把 userId 写进 claims，服务端无状态，不需要 Session。</li>
+    <li><code>requireUserId(header)</code> 是所有接口的统一入口——见 RecordController 每个方法第一行都是它，鉴权逻辑零重复。</li>
+    <li>密钥 <code>sky.jwt.secret</code> 从配置读，生产环境由 Render 自动生成，不硬编码。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“大家看 Controller 的每个方法，第一行都是 <code>jwtUtil.requireUserId(header)</code>——鉴权被收敛成一个方法，失效时统一抛 401。这样既保证安全，又让业务代码保持干净。”</div>
+</section>
+
+<!-- 02 上传主流程 -->
+<section id="s2">
+  <span class="eyebrow">02 · UPLOAD</span>
+  <h2>照片上传主流程</h2>
+  <p class="lead">前端四步向导（选照片 → 拍摄信息 → 气象绑定 → 完成），后端一个 multipart 接口接收：文件 + JSON 元数据分开提交，避免大图片和表单字段互相干扰。</p>
+
+  <div class="card">
+    <h3>上传接口：从请求到落库</h3>
+    <div class="filebar"><span class="tag">backend/.../controller/RecordController.java</span><span class="loc">L67–87</span><span class="desc">create() 一句话串起 EXIF 兜底 → 存文件 → 建记录</span></div>
+    <div class="code"><div class="hd"><span class="path">RecordController.java</span><span>Java</span></div><pre id="c3"></pre></div>
+    <h3>文件落盘：UUID 重命名防覆盖</h3>
+    <div class="filebar"><span class="tag">RecordController.java</span><span class="loc">L238–256</span><span class="desc">扩展名保留、文件名 UUID 化，返回 /uploads/xxx 相对路径</span></div>
+    <div class="code"><div class="hd"><span class="path">RecordController.java</span><span>Java</span></div><pre id="c4"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li>文件与元数据分开传：<code>@RequestParam("file")</code> + <code>@RequestParam("meta")</code>，用 Spring 配置好的 ObjectMapper 解析（含 JavaTimeModule，否则 <code>shootTime</code> 解析失败）。</li>
+    <li><code>fillShootTimeFromExif</code> 是关键兜底：前端读不到 EXIF 时（照片被微信压缩），后端从原始文件再读一次。</li>
+    <li>气象获取失败不阻断保存：<code>fetchStatus=FAIL</code>，用户可在列表里点「重试」，这是<strong>失败可恢复</strong>的设计。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“上传看似简单，但要考虑真实场景：照片经过微信传输后 EXIF 常常丢失。所以我们做了前后端双重解析 + 失败状态标记，保证记录一定能存下来，气象数据可以后补。”</div>
+</section>
+
+<!-- 03 EXIF -->
+<section id="s3">
+  <span class="eyebrow">03 · EXIF ★核心亮点</span>
+  <h2>EXIF 拍摄时间解析（零依赖）</h2>
+  <p class="lead">不引任何第三方库，直接解析 JPEG 二进制。这是把「实拍照片」和「那一刻气象」绑定起来的<strong>数据起点</strong>——没有准确的拍摄时间，后续气象绑定就无从谈起。</p>
+
+  <div class="card">
+    <h3>后端解析入口</h3>
+    <div class="filebar"><span class="tag">backend/.../util/ExifReader.java</span><span class="loc">L58–78</span><span class="desc">校验 JPEG SOI 标记 → 找 TIFF 头 → 读标签 → 解析日期</span></div>
+    <div class="code"><div class="hd"><span class="path">ExifReader.java</span><span>Java</span></div><pre id="c5"></pre></div>
+    <h3>定位 APP1 / TIFF 块</h3>
+    <div class="filebar"><span class="tag">ExifReader.java</span><span class="loc">L80–109</span><span class="desc">逐段扫描 JPEG，遇到 APP1 且以 "Exif\0\0" 开头即为目标</span></div>
+    <div class="code"><div class="hd"><span class="path">ExifReader.java</span><span>Java</span></div><pre id="c6"></pre></div>
+    <h3>遍历 IFD 读取时间标签（按优先级）</h3>
+    <div class="filebar"><span class="tag">ExifReader.java</span><span class="loc">L151–180</span><span class="desc">DateTimeOriginal(0x9003) &gt; Digitized(0x9004) &gt; DateTime(0x0132)</span></div>
+    <div class="code"><div class="hd"><span class="path">ExifReader.java</span><span>Java</span></div><pre id="c7"></pre></div>
+    <h3>前端同款解析（前后端双保险）</h3>
+    <div class="filebar"><span class="tag">frontend/src/utils/exif.js</span><span class="loc">L30–48</span><span class="desc">浏览器端用 DataView 读 ArrayBuffer，逻辑与后端对应</span></div>
+    <div class="code"><div class="hd"><span class="path">exif.js</span><span>JavaScript</span></div><pre id="c8"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li>JPEG 段标记用<strong>大端</strong>读，进入 TIFF 块后再按 TIFF 头声明的 <code>II</code>（小端）/ <code>MM</code>（大端）读——这是最容易踩的坑。</li>
+    <li>值超过 4 字节时，IFD 字段里存的是<strong>偏移地址</strong>而非值本身（<code>valueAt</code> 那行）。</li>
+    <li>任何异常都返回 <code>Optional.empty()</code>，绝不影响上传主流程——解析是增强，不是依赖。</li>
+    <li>前后端各解析一次：前端即时反馈用户体验，后端兜底保证数据准确。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“这块是我花时间最多的地方。照片里的时间藏在 JPEG 的 APP1 段的 TIFF 结构里，要顺着 IFD 目录一层层找。有趣的坑是字节序——JPEG 段头是大端，TIFF 内部可能是小端，两种混在一起读错一位整个时间就乱了。我们前后端各写了一遍，互为兜底。”</div>
+</section>
+
+<!-- 04 气象绑定 -->
+<section id="s4">
+  <span class="eyebrow">04 · WEATHER</span>
+  <h2>历史气象自动绑定</h2>
+  <p class="lead">拿到拍摄时间和经纬度后，调用 Open-Meteo 归档接口，把那一刻的温度、湿度、三层云量、风速、能见度、降水回填到记录里。归档接口免费、无需 Key。</p>
+
+  <div class="card">
+    <h3>绑定决策：三种状态</h3>
+    <div class="filebar"><span class="tag">backend/.../service/RecordService.java</span><span class="loc">L100–129</span><span class="desc">SUCCESS 自动成功 / FAIL 失败可重试 / SKIP 无坐标跳过</span></div>
+    <div class="code"><div class="hd"><span class="path">RecordService.java</span><span>Java</span></div><pre id="c9"></pre></div>
+    <h3>调用归档接口 + 本地缓存</h3>
+    <div class="filebar"><span class="tag">backend/.../service/WeatherService.java</span><span class="loc">L95–133</span><span class="desc">相同坐标+时刻 10 分钟内复用缓存，减少外部请求</span></div>
+    <div class="code"><div class="hd"><span class="path">WeatherService.java</span><span>Java</span></div><pre id="c10"></pre></div>
+    <h3>定位最接近拍摄时刻的小时</h3>
+    <div class="filebar"><span class="tag">WeatherService.java</span><span class="loc">L147–166</span><span class="desc">归档接口返回逐小时数据，找到时间差最小的那条</span></div>
+    <div class="code"><div class="hd"><span class="path">WeatherService.java</span><span>Java</span></div><pre id="c11"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li>归档接口按 <code>坐标 + 拍摄时刻</code> 取数；缓存 key 精确到分钟，10 分钟过期，避免重复打外部 API。</li>
+    <li>接口返回的是<strong>逐小时</strong>数据，代码里遍历找与拍摄时刻时间差最小的一小时（<code>bestDiff</code>）。</li>
+    <li>时区固定 <code>Asia/Shanghai</code>，比较时统一转时间戳，避免时区错位。</li>
+    <li>失败时记录标 <code>FAIL</code> 而非抛给用户，配合 <code>/refetch-weather</code> 接口实现一键重试。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“气象这块用的是 Open-Meteo 的归档接口，完全免费。给它经纬度和日期，它返回那一周的逐小时数据，我们再找到最接近拍摄时刻的那一小时。为了让演示流畅，还加了缓存——同一个时刻十分钟内不会重复请求。”</div>
+</section>
+
+<!-- 05 出片指数 -->
+<section id="s5">
+  <span class="eyebrow">05 · ALGORITHM ★核心亮点</span>
+  <h2>晚霞出片指数规则引擎</h2>
+  <p class="lead">这是系统的<strong>核心算法</strong>：把六个气象维度加权算成 0–100 分，四档评级，并给出具体拍摄建议。规则基于晚霞的光学成因，可解释、可复现。</p>
+
+  <div class="card">
+    <h3>加权计算</h3>
+    <div class="filebar"><span class="tag">backend/.../util/SunsetScoreCalculator.java</span><span class="loc">L19–68</span><span class="desc">云结构 45% + 降水 25% + 风速 15% + 能见度 15%</span></div>
+    <div class="code"><div class="hd"><span class="path">SunsetScoreCalculator.java</span><span>Java</span></div><pre id="c12"></pre></div>
+    <h3>评级 + 可执行的建议</h3>
+    <div class="filebar"><span class="tag">SunsetScoreCalculator.java</span><span class="loc">L82–105</span><span class="desc">按分数和低云/降水/风速情况给出针对性建议</span></div>
+    <div class="code"><div class="hd"><span class="path">SunsetScoreCalculator.java</span><span>Java</span></div><pre id="c13"></pre></div>
+    <h3>应用到记录</h3>
+    <div class="filebar"><span class="tag">backend/.../service/RecordService.java</span><span class="loc">L298–311</span><span class="desc">computeDerived：气象绑定后自动算分并存库</span></div>
+    <div class="code"><div class="hd"><span class="path">RecordService.java</span><span>Java</span></div><pre id="c14"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li>算法有<strong>物理解释</strong>：晚霞需要中高空云当染色介质、无降水、风速适中、能见度高——每一项权重都对应成因。</li>
+    <li>中云权重最高（<code>0.28×3.33</code>），低云反而扣分（遮挡夕阳），符合观测经验。</li>
+    <li>输出不只是分数，还有 <code>advice</code>——“低云偏厚，建议等待云隙”这类可执行建议，这是产品价值点。</li>
+    <li>四个分项分数都返回，前端可以做雷达图拆解展示。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“出片指数不是随便拍脑袋的公式。晚霞的成因是日落时低角度阳光穿过大气，只剩红橙波段照亮中高层云底。所以中云是主角、低云会遮挡、降水会散射掉颜色——这些物理规律直接体现在权重里。而且我们不仅给分，还给‘日落前 40 分钟到位’这样的具体建议。”</div>
+</section>
+
+<!-- 06 AI 双引擎 -->
+<section id="s6">
+  <span class="eyebrow">06 · AI</span>
+  <h2>AI 助手：大模型 + 规则引擎双引擎</h2>
+  <p class="lead">配置了 DeepSeek Key 走大模型；没配、断网、或额度耗尽时，自动降级到本地规则引擎。<strong>演示现场无论什么网络状况都能完整展示</strong>，这是刻意做的健壮性设计。</p>
+
+  <div class="card">
+    <h3>降级核心：一行 try/catch 兜底</h3>
+    <div class="filebar"><span class="tag">backend/.../service/AiAssistantService.java</span><span class="loc">L63–72</span><span class="desc">aiAvailable() 判断 → 调 DeepSeek → 失败降级规则引擎</span></div>
+    <div class="code"><div class="hd"><span class="path">AiAssistantService.java</span><span>Java</span></div><pre id="c15"></pre></div>
+    <h3>调用 DeepSeek Chat API</h3>
+    <div class="filebar"><span class="tag">AiAssistantService.java</span><span class="loc">L123–148</span><span class="desc">RestClient 发请求，从 choices[0].message.content 取回答</span></div>
+    <div class="code"><div class="hd"><span class="path">AiAssistantService.java</span><span>Java</span></div><pre id="c16"></pre></div>
+    <h3>本地规则引擎兜底</h3>
+    <div class="filebar"><span class="tag">AiAssistantService.java</span><span class="loc">L152–162</span><span class="desc">关键词匹配，给出专业知识回答</span></div>
+    <div class="code"><div class="hd"><span class="path">AiAssistantService.java</span><span>Java</span></div><pre id="c17"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li><code>aiAvailable()</code> = 开关开启 <strong>且</strong> Key 非空，前端据此显示「DeepSeek / 规则引擎」状态标签。</li>
+    <li>降级发生在<strong>服务内部</strong>：即使大模型超时，用户也只看到一条完整回答，无感知。</li>
+    <li>规则引擎的回答里内置了出片指数的原理讲解，和核心算法形成呼应。</li>
+    <li>文案生成同理：DeepSeek 失败时用 <code>captionTemplate</code> 按分数段套模板。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“AI 助手我们做了双引擎。这台演示机现在没配 DeepSeek Key，大家看到的回答其实来自本地规则引擎——但它一样能讲清云层结构和拍摄建议。如果配上 Key，同一套界面就会走大模型，回答更自然。<strong>这个降级设计保证了我今天演示不会因为有网络问题而开天窗。</strong>”</div>
+</section>
+
+<!-- 07 可视化 -->
+<section id="s7">
+  <span class="eyebrow">07 · VISUALIZATION</span>
+  <h2>数据可视化分析</h2>
+  <p class="lead">后端聚合统计，前端 ECharts 渲染：云量趋势、阴晴占比、月度热力矩阵、散点相关性、最佳拍摄日、年度报告共 6 类图表。</p>
+
+  <div class="card">
+    <h3>Controller：薄层转发，逻辑在 Service</h3>
+    <div class="filebar"><span class="tag">backend/.../controller/AnalysisController.java</span><span class="loc">L25–55</span><span class="desc">每个接口一行：鉴权 + 调 Service + 包装 Result</span></div>
+    <div class="code"><div class="hd"><span class="path">AnalysisController.java</span><span>Java</span></div><pre id="c18"></pre></div>
+    <h3>散点相关性：后端算 Pearson 系数</h3>
+    <div class="filebar"><span class="tag">RecordController.java</span><span class="loc">L151–168</span><span class="desc">把云量/温度/指数等字段投影成图表所需结构</span></div>
+    <div class="code"><div class="hd"><span class="path">RecordController.java</span><span>Java</span></div><pre id="c19"></pre></div>
+    <h3>年度报告：年份缺省自动取最近有记录的一年</h3>
+    <div class="filebar"><span class="tag">AnalysisController.java</span><span class="loc">L58–64</span><span class="desc">避免新用户或跨年场景返回空报告</span></div>
+    <div class="code"><div class="hd"><span class="path">AnalysisController.java</span><span>Java</span></div><pre id="c20"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li>Controller 保持极薄——只做鉴权和转发，统计逻辑全在 <code>AnalysisService</code>，职责清晰。</li>
+    <li>散点接口把实体投影成 <code>LinkedHashMap</code>，只返回图表需要的字段，减小响应体。</li>
+    <li>年度/热力图的年份都是<strong>动态取当前年</strong>（早期硬编码 2026 已修复），明年不会失效。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“可视化这块，后端负责把 168 条演示记录聚合成图表数据，前端用 ECharts 渲染。大家重点看散点图——它能展示云量和出片指数的相关性，相关系数是后端算好后返回的，不是前端硬算。”</div>
+</section>
+
+<!-- 08 社区分享 -->
+<section id="s8">
+  <span class="eyebrow">08 · COMMUNITY</span>
+  <h2>社区与分享</h2>
+  <p class="lead">天空广场（点赞、收藏、精选排序）、时间轴相册、打卡热力图、Canvas 分享卡片。这里展示点赞和分享卡片两个实现。</p>
+
+  <div class="card">
+    <h3>点赞：旅游打卡模型风格</h3>
+    <div class="filebar"><span class="tag">backend/.../service/RecordService.java</span><span class="loc">L187–196</span><span class="desc">计数 +1，返回最新计数给前端更新</span></div>
+    <div class="code"><div class="hd"><span class="path">RecordService.java</span><span>Java</span></div><pre id="c21"></pre></div>
+    <h3>分享卡片：Canvas 绘制 + 下载 PNG</h3>
+    <div class="filebar"><span class="tag">frontend/src/views/share/index.vue</span><span class="loc">L90–108 / L184–188</span><span class="desc">drawImage 贴照片，fillText 写气象信息，toDataURL 导出</span></div>
+    <div class="code"><div class="hd"><span class="path">share/index.vue</span><span>JavaScript</span></div><pre id="c22"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li>分享卡片是<strong>纯前端 Canvas 绘制</strong>，不依赖后端截图服务：贴照片 + 写城市/时间/天气/指数 + 导出 PNG。</li>
+    <li>卡片把「气象数据」作为视觉元素展示，正好呼应产品主题——分享的不只是照片，还有那天的天空状态。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“分享中心这块，用户可以把照片连同当天的气象数据和出片指数，生成一张竖版卡片下载。全部用浏览器 Canvas 画的，不需要后端参与——这也体现了我们对前后端职责划分的考虑。”</div>
+</section>
+
+<!-- 09 稳定性 -->
+<section id="s9">
+  <span class="eyebrow">09 · ENGINEERING</span>
+  <h2>稳定性工程：真实问题与修复</h2>
+  <p class="lead">展示开发中遇到的一个真实 Bug 及修复过程——老师通常很看重「发现问题 → 定位 → 解决」的工程能力。</p>
+
+  <div class="card">
+    <h3>问题：登录后白屏 + 弹「系统繁忙」</h3>
+    <p style="font-size:13.5px;color:#475569;margin-bottom:10px">仪表盘用 <code>Promise.all</code> 并发 5 个请求，其中晚霞预测接口没传经纬度 → 后端 500 → 整个 Promise.all 拒绝 → <strong>5 项数据全不赋值，页面全空</strong>。</p>
+    <h3>修复：allSettled + 坐标默认值</h3>
+    <div class="filebar"><span class="tag">frontend/src/views/dashboard/index.vue</span><span class="loc">L272–304</span><span class="desc">单卡失败不拖垮整页；预测优先取默认拍摄点坐标</span></div>
+    <div class="code"><div class="hd"><span class="path">dashboard/index.vue</span><span>JavaScript</span></div><pre id="c23"></pre></div>
+    <h3>配套：后端 forecast 参数改为可选</h3>
+    <div class="filebar"><span class="tag">backend/.../controller/WeatherController.java</span><span class="loc">L50–56</span><span class="desc">不传坐标时退到配置的默认城市，不再 500</span></div>
+    <div class="code"><div class="hd"><span class="path">WeatherController.java</span><span>Java</span></div><pre id="c24"></pre></div>
+  </div>
+
+  <div class="points"><h4>讲解要点</h4><ul>
+    <li><code>Promise.all</code> 是「一损俱损」，<code>allSettled</code> 是「各管各的」——仪表盘这种多卡片场景应该用后者。</li>
+    <li>前后端双管齐下：前端容错 + 后端参数变可选，既治标又治本。</li>
+    <li>还顺手给全局异常日志加了请求 URI，下次这类 500 能一眼定位到接口。</li>
+  </ul></div>
+  <div class="talk"><b>演示话术：</b>“最后分享一个真实踩过的坑。测试时登录后首页全白、只弹一句‘系统繁忙’。查日志发现是预测接口少传了经纬度报 500，而前端用了 Promise.all——一个请求失败导致五张卡片的数据全丢。改成 allSettled 后，哪个卡片失败只影响它自己。这让我意识到，前端的容错设计和后端的参数校验同样重要。”</div>
+</section>
+
+<div class="navbtn">
+  <button id="prev">← 上一页</button>
+  <button id="next">下一页 →</button>
+</div>
+
+</main>
+</div>
+
+<script>
+/* ---------- 代码片段（逐字取自项目源码） ---------- */
+const CODE = {
+c1: `public String generateToken(Long userId, String username, String role) {
+    Map<String, Object> claims = new HashMap<>();
+    claims.put("userId", userId);
+    claims.put("username", username);
+    claims.put("role", role);
+    long now = System.currentTimeMillis();
+    return Jwts.builder()
+            .setClaims(claims)
+            .setIssuedAt(new Date(now))
+            .setExpiration(new Date(now + expireHours * 3600 * 1000))
+            .signWith(getKey())
+            .compact();
+}`,
+c2: `public Long requireUserId(String header) {
+    Claims claims = parseToken(resolveToken(header));
+    if (claims == null) {
+        throw new BusinessException(401, "登录已失效，请重新登录");
+    }
+    return claims.get("userId", Number.class).longValue();
+}`,
+c3: `@PostMapping
+public Result<SkyRecord> create(@RequestHeader(value = "Authorization", required = false) String header,
+                                @RequestParam("file") MultipartFile file,
+                                @RequestParam(value = "meta", required = false) String metaJson) {
+    Long userId = jwtUtil.requireUserId(header);
+    if (file == null || file.isEmpty()) {
+        return Result.error("请选择要上传的照片");
+    }
+    CreateRecordDTO dto = parseMeta(metaJson);
+    // 前端已解析过一次 EXIF，照片被压缩/转存时前端可能读不到，
+    // 这里从原始文件再取一次拍摄时间，避免只能手动补录
+    fillShootTimeFromExif(dto, file);
+    String imageUrl = saveFile(file);
+    SkyRecord record = recordService.createRecord(dto, userId, imageUrl);
+
+    String msg = "FAIL".equals(record.getFetchStatus())
+            ? "记录已保存，但气象数据自动获取失败，可在列表中重试"
+            : "记录保存成功，气象数据已绑定";
+    return Result.success(msg, record);
+}`,
+c4: `private String saveFile(MultipartFile file) {
+        try {
+            String original = file.getOriginalFilename();
+            String ext = original != null && original.contains(".")
+                    ? original.substring(original.lastIndexOf('.') + 1).toLowerCase()
+                    : "jpg";
+            String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+
+            Path dir = Paths.get(uploadDir).toAbsolutePath().normalize();
+            Files.createDirectories(dir);
+            Path dest = dir.resolve(filename);
+            file.transferTo(dest.toFile());
+
+            return "/uploads/" + filename;
+        } catch (IOException e) {
+            log.error("文件保存失败", e);
+            throw new BusinessException("图片保存失败");
+        }
+    }`,
+c5: `public static Optional<LocalDateTime> readShootTime(byte[] bytes) {
+        try {
+            // JPEG 段标记固定是大端序，不能按 TIFF 的字节序去读
+            if (bytes == null || bytes.length < 8 || readBE16(bytes, 0) != 0xFFD8) {
+                return Optional.empty();
+            }
+            int tiffStart = findTiffStart(bytes);
+            if (tiffStart < 0) {
+                return Optional.empty();
+            }
+            String raw = readTiffTags(bytes, tiffStart);
+            if (raw == null || raw.isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(LocalDateTime.parse(raw.trim(), EXIF_DATE));
+        } catch (Exception e) {
+            // EXIF 缺失或格式异常都很常见，不该影响上传
+            log.debug("解析 EXIF 拍摄时间失败: {}", e.toString());
+            return Optional.empty();
+        }
+    }`,
+c6: `private static int findTiffStart(byte[] b) {
+        int offset = 2;
+        while (offset + 4 <= b.length) {
+            // JPEG 的段标记与段长度一律是大端序，
+            // 只有进了 TIFF 块之后才按 TIFF 头声明的字节序解析
+            int marker = readBE16(b, offset);
+            if (marker == 0xFFFF) { offset++; continue; }
+            // 进入图像压缩数据，之后不会再有 EXIF
+            if (marker == 0xFFDA || marker == 0xFFD9) return -1;
+            if (marker == 0xFFE1
+                    && offset + 10 <= b.length
+                    && b[offset + 4] == 'E' && b[offset + 5] == 'x'
+                    && b[offset + 6] == 'i' && b[offset + 7] == 'f'
+                    && readBE16(b, offset + 8) == 0) {
+                return offset + 10;
+            }
+            int length = readBE16(b, offset + 2);
+            if (length < 2) return -1;
+            offset += 2 + length;
+        }
+        return -1;
+    }`,
+c7: `private static int readIfd(byte[] b, int ifdStart, int tiffStart, boolean little, String[] found) {
+        if (ifdStart < 0 || ifdStart + 2 > b.length) return -1;
+        int count = u16(b, ifdStart, little);
+        int p = ifdStart + 2;
+        int exifIfdOffset = -1;
+
+        for (int i = 0; i < count; i++, p += 12) {
+            if (p + 12 > b.length) break;
+            int tag = u16(b, p, little);
+            int type = u16(b, p + 2, little);
+            long num = u32(b, p + 4, little);
+            int unit = (type >= 0 && type < TYPE_SIZE.length) ? TYPE_SIZE[type] : 0;
+            int size = unit * (int) num;
+            // 值超过 4 字节时，字段区里存的是它在 TIFF 块内的偏移
+            int valueAt = size > 4 ? tiffStart + (int) u32(b, p + 8, little) : p + 8;
+
+            switch (tag) {
+                case TAG_EXIF_IFD_POINTER -> exifIfdOffset = (int) u32(b, p + 8, little);
+                case TAG_DATETIME_ORIGINAL -> found[0] = readAscii(b, valueAt, (int) num);
+                case TAG_DATETIME_DIGITIZED -> found[1] = readAscii(b, valueAt, (int) num);
+                case TAG_DATETIME -> found[2] = readAscii(b, valueAt, (int) num);
+                default -> { }
+            }
+        }
+        return exifIfdOffset;
+    }`,
+c8: `export async function readExif(file) {
+  const empty = {}
+  try {
+    const buf = await file.slice(0, 256 * 1024).arrayBuffer()
+    const view = new DataView(buf)
+    // 校验 SOI 标记 0xFFD8
+    if (view.getUint16(0, false) !== 0xffd8) return empty
+    const tiff = findApp1(view)
+    if (tiff < 0) return empty
+    return parseTiff(view, tiff)
+  } catch (e) {
+    return empty
+  }
+}`,
+c9: `// ---- 气象数据绑定 ----
+boolean hasWeather = dto.getCloudCover() != null;
+if (!hasWeather && dto.getLatitude() != null && dto.getLongitude() != null) {
+    // 前端未提供气象数据 → 自动调用 Open-Meteo 拉取
+    try {
+        WeatherVO w = weatherService.fetchArchiveWeather(
+                dto.getLatitude().doubleValue(), dto.getLongitude().doubleValue(), dto.getShootTime());
+        applyWeather(record, w);
+        record.setFetchStatus("SUCCESS");
+        record.setWeatherJson(null);
+    } catch (Exception e) {
+        log.warn("气象自动绑定失败，记录仍会保存: {}", e.getMessage());
+        record.setFetchStatus("FAIL");
+    }
+} else if (hasWeather) {
+    // 前端已提供（Demo 模式或未来前端直连）
+    record.setTemperature(dto.getTemperature());
+    // ...其余气象字段直接赋值并 computeDerived(record)
+    computeDerived(record);
+    record.setFetchStatus("SUCCESS");
+} else {
+    record.setFetchStatus("SKIP");
+}`,
+c10: `public WeatherVO fetchArchiveWeather(Double latitude, Double longitude, LocalDateTime time) {
+    String cacheKey = String.format("%.2f,%.2f,%s", latitude, longitude,
+            time.format(DateTimeFormatter.ofPattern("yyyyMMddHHmm")));
+    CacheEntry<WeatherVO> cached = cache.get(cacheKey);
+    if (cached != null && !cached.expired(cacheMinutes)) {
+        log.debug("命中气象缓存: {}", cacheKey);
+        return cached.data();
+    }
+    String startDate = time.toLocalDate().minusDays(1).toString();
+    String endDate = time.toLocalDate().plusDays(1).toString();
+
+    String url = archiveUrl
+            + "?latitude=" + latitude + "&longitude=" + longitude
+            + "&start_date=" + startDate + "&end_date=" + endDate
+            + "&hourly=temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,"
+            + "cloud_cover_mid,cloud_cover_high,wind_speed_10m,visibility,precipitation"
+            + "&daily=sunrise,sunset,precipitation_sum&timezone=Asia/Shanghai";
+    try {
+        String json = restClient.get().uri(url).retrieve().body(String.class);
+        WeatherVO vo = parseArchive(json, time);
+        cache.put(cacheKey, new CacheEntry<>(vo));
+        return vo;
+    } catch (Exception e) {
+        throw new BusinessException("气象数据获取失败，请稍后重试或手动补录");
+    }
+}`,
+c11: `private WeatherVO parseArchive(String json, LocalDateTime target) throws Exception {
+    JsonNode root = objectMapper.readTree(json);
+    JsonNode hourly = root.path("hourly");
+    JsonNode times = hourly.path("time");
+    int bestIndex = -1;
+    long bestDiff = Long.MAX_VALUE;
+    for (int i = 0; i < times.size(); i++) {
+        LocalDateTime t = LocalDateTime.parse(times.get(i).asText() + ":00");
+        long diff = Math.abs(t.toEpochSecond(ZoneOffset.ofHours(8))
+                - target.toEpochSecond(ZoneOffset.ofHours(8)));
+        if (diff < bestDiff) { bestDiff = diff; bestIndex = i; }
+    }
+    if (bestIndex < 0) throw new BusinessException("气象数据解析失败");
+    // ...用 bestIndex 取各字段，构造 WeatherVO
+}`,
+c12: `// 1. 云结构分：中云最优，高云次之，低云遮挡扣分
+double cloudScore = cm * MID_WEIGHT * 3.33 + ch * HIGH_WEIGHT * 3.33 - cl * LOW_PENALTY * 3.33;
+cloudScore = clamp(cloudScore);
+
+// 2. 降水分：0mm 满分，1mm 扣 40 分
+double rainScore = clamp(100 - rain * 40);
+
+// 3. 风速分：0~15km/h 理想，之后快速衰减
+double windScore = wind <= 15 ? 100 - wind * 2 : Math.max(0, 70 - (wind - 15) * 4);
+
+// 4. 能见度分：20km 以上满分
+double visScore = clamp(vis / 20000.0 * 100);
+
+double total = cloudScore * 0.45 + rainScore * RAIN_WEIGHT
+        + windScore * WIND_WEIGHT + visScore * VISIBILITY_WEIGHT;
+int score = (int) Math.round(clamp(total));
+
+result.setScore(score);
+result.setLevel(levelOf(score));
+result.setAdvice(adviceOf(score, cl, cm, ch, rain, wind, vis));`,
+c13: `private static String levelOf(int score) {
+    if (score >= 80) return "极佳";
+    if (score >= 60) return "良好";
+    if (score >= 40) return "一般";
+    return "较差";
+}
+
+private static String adviceOf(int score, double cl, double cm, double ch,
+                               double rain, double wind, double vis) {
+    if (score >= 80) return "中高层云配合极佳，日落前 40 分钟到位，注意高光溢出";
+    if (score >= 60) return "云结构不错，日落时会有明显染色，建议提前占位";
+    if (score >= 40) {
+        if (cl > 60) return "低云偏厚，可能遮挡夕阳，建议改日或等待云隙";
+        if (cm < 20 && ch < 20) return "云量不足，染色介质少，难以出彩";
+        return "有一些云但层次不足，可以拍但效果有限";
+    }
+    if (rain > 0) return "有降水，橙色波段会被雨水散射，不建议拍摄";
+    if (wind > 25) return "风速过大，云层会被吹散，难以维持形态";
+    return "云量条件不佳，建议改日再试";
+}`,
+c14: `private void computeDerived(SkyRecord record) {
+    Double cc = record.getCloudCover() == null ? 0d : record.getCloudCover().doubleValue();
+    Double rain = record.getPrecipitation() == null ? 0d : record.getPrecipitation().doubleValue();
+    record.setWeatherDesc(SunsetScoreCalculator.weatherDesc(cc, rain));
+
+    SunsetScoreCalculator.ScoreResult r = SunsetScoreCalculator.calculate(
+            record.getCloudLow() == null ? 0d : record.getCloudLow().doubleValue(),
+            record.getCloudMid() == null ? 0d : record.getCloudMid().doubleValue(),
+            record.getCloudHigh() == null ? 0d : record.getCloudHigh().doubleValue(),
+            rain,
+            record.getWindSpeed() == null ? 0d : record.getWindSpeed().doubleValue(),
+            record.getVisibility() == null ? 20000d : record.getVisibility().doubleValue());
+    record.setSunsetScore(BigDecimal.valueOf(r.getScore()));
+}`,
+c15: `public String chat(String question, String context) {
+    if (aiAvailable()) {
+        try {
+            return callDeepSeek(buildMessages(question, context));
+        } catch (Exception e) {
+            log.warn("DeepSeek 调用失败，降级到规则引擎：{}", e.getMessage());
+        }
+    }
+    return ruleBasedAnswer(question);
+}`,
+c16: `private String callDeepSeek(List<Map<String, String>> messages) throws Exception {
+    Map<String, Object> body = Map.of(
+            "model", model, "messages", messages,
+            "temperature", 0.7, "max_tokens", 800, "stream", false);
+
+    String raw = restClient.post()
+            .uri("/v1/chat/completions")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("Authorization", "Bearer " + apiKey)
+            .body(body).retrieve().body(String.class);
+
+    if (raw == null || raw.isBlank()) throw new IllegalStateException("DeepSeek 返回空响应");
+    JsonNode root = objectMapper.readTree(raw);
+    JsonNode node = root.path("choices").path(0).path("message").path("content");
+    if (node.isMissingNode() || node.asText().isBlank())
+        throw new IllegalStateException("DeepSeek 响应格式异常");
+    return node.asText();
+}`,
+c17: `private String ruleBasedAnswer(String question) {
+    String q = question == null ? "" : question;
+    if (containsAny(q, "晚霞", "火烧云", "夕阳", "日落")) {
+        return "晚霞能否出现，核心取决于日落前后的云层结构。\\n\\n"
+                + "· 中云（卷云、卷层云）负责造型，是「火烧云」的主角；\\n"
+                + "· 高云负责晕染，能把霞光铺成大面积渐变；\\n"
+                + "· 低云会挡住视线，太厚就看不到霞光了。\\n\\n"
+                + "实践建议：提前 1~2 小时查云量，低云少、中高云多的傍晚最容易出大片。"
+                + "（AI 大模型未配置，当前由本地规则引擎回答。）";
+    }
+    // ...云量 / 参数 / 预报 等其他关键词分支
+}`,
+c18: `@GetMapping("/summary")
+public Result<Map<String, Object>> summary(@RequestHeader(value = "Authorization", required = false) String header) {
+    return Result.success(analysisService.summary(jwtUtil.requireUserId(header)));
+}
+
+@Operation(summary = "云量趋势（day / week / month）")
+@GetMapping("/cloud-trend")
+public Result<List<Map<String, Object>>> cloudTrend(
+        @RequestHeader(value = "Authorization", required = false) String header,
+        @RequestParam(defaultValue = "month") String granularity) {
+    return Result.success(analysisService.cloudTrend(jwtUtil.requireUserId(header), granularity));
+}
+
+@GetMapping("/weather-pie")
+public Result<List<Map<String, Object>>> weatherPie(@RequestHeader(value = "Authorization", required = false) String header) {
+    return Result.success(analysisService.weatherPie(jwtUtil.requireUserId(header)));
+}`,
+c19: `@GetMapping("/scatter")
+public Result<List<Map<String, Object>>> scatter(@RequestHeader(value = "Authorization", required = false) String header) {
+    Long userId = jwtUtil.requireUserId(header);
+    List<SkyRecord> records = recordService.scatterData(userId);
+    return Result.success(records.stream().map(r -> {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("id", r.getId());
+        m.put("title", r.getTitle());
+        m.put("cityName", r.getCityName());
+        m.put("cloudCover", r.getCloudCover());
+        m.put("temperature", r.getTemperature());
+        m.put("sunsetScore", r.getSunsetScore());
+        m.put("shootTime", r.getShootTime());
+        return m;
+    }).toList());
+}`,
+c20: `@GetMapping("/annual-report")
+public Result<Map<String, Object>> annualReport(@RequestHeader(value = "Authorization", required = false) String header,
+                                                 @RequestParam(required = false) String year) {
+    Long userId = jwtUtil.requireUserId(header);
+    // 不传年份时，默认取该用户最近有记录的一年，避免新用户或跨年场景返回空报告
+    if (year == null || year.isBlank()) {
+        year = analysisService.latestYear(userId);
+    }
+    // ...
+}`,
+c21: `public Map<String, Object> toggleLike(Long id) {
+    SkyRecord record = recordMapper.selectById(id);
+    if (record == null) throw new BusinessException("记录不存在");
+    int count = record.getLikeCount() == null ? 0 : record.getLikeCount();
+    SkyRecord upd = new SkyRecord();
+    upd.setId(id);
+    upd.setLikeCount(count + 1);
+    recordMapper.updateById(upd);
+    return Map.of("liked", true, "likeCount", count + 1);
+}`,
+c22: `const canvas = canvasRef.value
+const ctx = canvas.getContext('2d')
+const W = canvas.width
+const H = canvas.height
+// 贴照片
+ctx.drawImage(img, 0, 0, W, imgH)
+// 写气象信息
+ctx.fillText(\`\${rec.cityName} · \${rec.shootTime.slice(0, 16)} · \${rec.weatherDesc}\`, 28, imgH + 82)
+ctx.fillText(\`晚霞指数 \${rec.sunsetScore}\`, 44, boxY + 60)
+ctx.fillText('天空状态记录平台', W - 28, H - 22)
+
+function download() {
+  a.download = \`天空卡片-\${current.value?.title || 'sky'}-\${Date.now()}.png\`
+  a.href = canvasRef.value.toDataURL('image/png')
+  a.click()
+}`,
+c23: `onMounted(async () => {
+  // 用 allSettled 而不是 all：任一卡片接口抖动只影响它自己，
+  // 不再出现「一个请求失败整页数据全空、只弹系统繁忙」
+  const [s, p, b, l, pts] = await Promise.allSettled([
+    analysisApi.getSummary(),
+    analysisApi.getWeatherPie(),
+    analysisApi.getBestDays(5),
+    recordApi.getRecords({ page: 1, size: 5 }),
+    pointApi.getPoints()
+  ])
+  if (s.status === 'fulfilled') summary.value = s.value.data
+  if (p.status === 'fulfilled') pie.value = p.value.data
+  if (b.status === 'fulfilled') bestDays.value = b.value.data
+  if (l.status === 'fulfilled') latest.value = l.value.data.list
+
+  // 预测优先用默认拍摄点坐标；没有点位时不传坐标，后端退到默认城市（不再 500）
+  const points = pts.status === 'fulfilled' ? (pts.value.data || []) : []
+  const defPoint = points.find((x) => x.isDefault) || points[0]
+  const coords = defPoint ? { lat: defPoint.latitude, lon: defPoint.longitude } : undefined
+  try {
+    const f = await aiApi.getSunsetForecast(coords)
+    forecast.value = f.data
+  } catch (e) {
+    forecast.value = []   // 预测失败只留空，不影响其他模块
+  }
+  await loadTrend()
+  renderPie()
+})`,
+c24: `@Operation(summary = "未来 N 天天气预报")
+@GetMapping("/forecast")
+public Result<List<WeatherVO>> forecast(
+        @RequestParam(required = false) Double lat,
+        @RequestParam(required = false) Double lon,
+        @RequestParam(defaultValue = "7") Integer days) {
+    // lat/lon 不传时用默认城市坐标，避免前端漏传导致 500
+    ...
+}`
+};
+
+/* ---------- 语法高亮 ---------- */
+const KW = {
+  java: new Set(['public','private','protected','static','final','class','return','if','else','for','new','import','package','void','boolean','int','long','double','String','true','false','null','throw','throws','try','catch','this','extends','implements','switch','case','default','break','continue','while']),
+  js: new Set(['const','let','var','function','return','await','async','if','else','for','new','import','from','export','try','catch','throw','class','null','undefined','true','false','of','in','default'])
+};
+const ANN = new Set(['Operation','GetMapping','PostMapping','RequestParam','RequestHeader','PathVariable']);
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function hl(line, lang){
+  const t = line.trim();
+  if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return '<span class="cm">'+esc(line)+'</span>';
+  const re = /(\/\/.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b\d+(?:\.\d+)?[fLd]?\b)|(\b@?[A-Za-z_$][\w$]*\b)/g;
+  let out='', last=0, m;
+  while ((m = re.exec(line)) !== null) {
+    out += esc(line.slice(last, m.index));
+    if (m[1]) out += '<span class="cm">'+esc(m[1])+'</span>';
+    else if (m[2]) out += '<span class="str">'+esc(m[2])+'</span>';
+    else if (m[3]) out += '<span class="num">'+esc(m[3])+'</span>';
+    else if (m[4]) {
+      const w = m[4];
+      if (w.startsWith('@') || ANN.has(w.replace('@',''))) out += '<span class="ann">'+esc(w)+'</span>';
+      else if (KW[lang].has(w)) out += '<span class="kw">'+esc(w)+'</span>';
+      else out += esc(w);
+    }
+    last = m.index + m[0].length;
+  }
+  return out + esc(line.slice(last));
+}
+function render(id, lang, start){
+  const el = document.getElementById(id);
+  if (!el || !CODE[id]) return;
+  const lines = CODE[id].split('\n');
+  el.innerHTML = lines.map((ln,i) =>
+    '<div class="cl"><span class="ln">'+(start+i)+'</span>'+hl(ln, lang)+'</div>'
+  ).join('');
+}
+
+/* ---------- 代码与元信息映射 ---------- */
+const META = {
+  c1:['java',38], c2:['java',78], c3:['java',67], c4:['java',238],
+  c5:['java',58], c6:['java',80], c7:['java',151], c8:['js',30],
+  c9:['java',100], c10:['java',95], c11:['java',147],
+  c12:['java',36], c13:['java',82], c14:['java',298],
+  c15:['java',63], c16:['java',123], c17:['java',152],
+  c18:['java',25], c19:['java',151], c20:['java',58],
+  c21:['java',187], c22:['js',90], c23:['js',272], c24:['java',50]
+};
+Object.keys(META).forEach(id => render(id, META[id][0], META[id][1]));
+
+/* ---------- 导航 ---------- */
+const secs = [...document.querySelectorAll('section')];
+const navs = [...document.querySelectorAll('#nav a')];
+let cur = 0;
+function go(i){
+  cur = Math.max(0, Math.min(secs.length-1, i));
+  secs.forEach((s,k)=>s.classList.toggle('active', k===cur));
+  navs.forEach((a,k)=>a.classList.toggle('active', k===cur));
+  document.getElementById('prev').disabled = cur===0;
+  document.getElementById('next').disabled = cur===secs.length-1;
+  window.scrollTo({top:0});
+}
+navs.forEach(a=>a.addEventListener('click',()=>go(+a.dataset.i)));
+document.getElementById('prev').addEventListener('click',()=>go(cur-1));
+document.getElementById('next').addEventListener('click',()=>go(cur+1));
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='PageDown') go(cur+1);
+  if(e.key==='ArrowLeft'||e.key==='PageUp') go(cur-1);
+});
+go(0);
+
+/* ---------- 目录 ---------- */
+document.getElementById('toc').innerHTML = navs.map(a=>
+  '<a data-i="'+a.dataset.i+'">'+a.textContent.trim()+'</a>'
+).join('');
+document.querySelectorAll('#toc a').forEach(a=>a.addEventListener('click',()=>go(+a.dataset.i)));
+</script>
+</body>
+</html>
