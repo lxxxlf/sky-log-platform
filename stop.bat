@@ -3,10 +3,10 @@ chcp 65001 >nul
 setlocal EnableDelayedExpansion
 title SkyLog Stopper
 
-echo Stopping SkyLog services on port 8081 and 5173 ...
+echo Stopping SkyLog services on port 8080 and 5173 ...
 echo.
 
-for %%P in (8081 5173) do (
+for %%P in (8080 5173) do (
   set FOUND=0
   for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":%%P " ^| findstr "LISTENING"') do (
     echo   Killing PID %%a on port %%P

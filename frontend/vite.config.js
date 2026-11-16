@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   // 所以直接用 process.env.VITE_PROXY_TARGET 永远是 undefined，
   // 改了 .env.local 里的端口也不生效，会静默退回默认值。
   const env = loadEnv(mode, process.cwd(), '')
-  const proxyTarget = env.VITE_PROXY_TARGET || 'http://127.0.0.1:8081'
+  const proxyTarget = env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080'
 
   return {
     plugins: [vue()],

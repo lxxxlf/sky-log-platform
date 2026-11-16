@@ -183,6 +183,10 @@ GitHub Pages 是纯静态托管，首屏 JS 体积直接决定加载体验，因
 
 ## 本地运行
 
+> 💡 **用 IntelliJ IDEA 的话**：项目已内置 `.run/` 运行配置，导入项目后右上角直接有「后端 Spring Boot」和「前端 Vite Dev」两个启动按钮。
+> 详细的 IDEA 导入、Lombok 设置、常见问题排查见 **[docs/IDEA 导入与运行指南.md](docs/IDEA%20导入与运行指南.md)**。
+> 不想开 IDEA 的话，直接双击项目根目录的 `start.bat` 也能一键起前后端。
+
 ### 环境要求
 
 - JDK 17+
@@ -232,7 +236,7 @@ npm run dev
 ```
 
 Vite 已配好代理，`/api` 与 `/uploads` 会自动转发到后端，
-目标地址取自 `.env.local` 的 `VITE_PROXY_TARGET`（默认 `http://127.0.0.1:8081`）。
+目标地址取自 `.env.local` 的 `VITE_PROXY_TARGET`（默认 `http://127.0.0.1:8080`，与后端默认端口一致）。
 后端换了端口，**只需改 `.env.local` 这一处并重启前端**，无需动 `vite.config.js`。
 
 ### 4. 切换到 MySQL（可选）

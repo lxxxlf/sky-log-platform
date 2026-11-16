@@ -5,12 +5,12 @@ title SkyLog Launcher
 echo ============================================================
 echo   SkyLog - One-click Start
 echo   Frontend : http://localhost:5173/
-echo   Backend  : http://localhost:8081/  (API docs: /doc.html)
+echo   Backend  : http://localhost:8080/  (API docs: /doc.html)
 echo ============================================================
 echo.
 
 set ROOT=D:\Dev\sky-log-platform
-set BACKEND_PORT=8081
+set BACKEND_PORT=8080
 set FRONTEND_PORT=5173
 
 echo [CHECK] Backend port %BACKEND_PORT% ...
@@ -19,7 +19,7 @@ if %errorlevel%==0 (
   echo   [SKIP] Already running.
 ) else (
   echo   [START] Backend in a new window ...
-  start "SkyLog-Backend" cmd /k "cd /d %ROOT%\backend && set SERVER_PORT=%BACKEND_PORT% && D:\apache-maven-3.9.16\bin\mvn.cmd spring-boot:run"
+  start "SkyLog-Backend" cmd /k "cd /d %ROOT%\backend && D:\apache-maven-3.9.16\bin\mvn.cmd spring-boot:run"
 )
 
 echo [CHECK] Frontend port %FRONTEND_PORT% ...
