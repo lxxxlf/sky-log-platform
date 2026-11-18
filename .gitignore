@@ -3,6 +3,7 @@
 **/node_modules/
 **/dist/
 **/dist-verify*/
+**/dist-t01check/
 **/target/
 frontend/dist/
 backend/target/

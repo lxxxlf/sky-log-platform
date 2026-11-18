@@ -42,8 +42,27 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       open: false,
-      // 本地开发代理：把 /api 转发到 Spring Boot，规避浏览器跨域
+      // 本地开发代理：
+      // BFF 新增的 4 个精确路径走 8787（Node 服务，持有第三方 Key），
+      // 其余 /api 继续走原 Spring Boot，保证现有 18 个页面零改动。
+      // 注意：精确路径必须写在通配 '/api' 之前，否则会被通配抢先匹配。
       proxy: {
+        '/api/health': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: true
+        },
+        '/api/config/public': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: true
+        },
+        '/api/ai/sunset-forecast': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: true
+        },
+        '/api/map/geocode': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: true
+        },
         '/api': {
           target: proxyTarget,
           changeOrigin: true

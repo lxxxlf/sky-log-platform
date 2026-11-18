@@ -1,0 +1,12 @@
+# 服务端本地环境变量（含真实 Key，严禁提交）
+.env
+.env.local
+.env.*.local
+
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 日志
+*.log
