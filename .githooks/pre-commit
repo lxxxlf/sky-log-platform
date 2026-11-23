@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# T12 · 版本库内 pre-commit hook
+# 启用：git config core.hooksPath .githooks
+set -u
+bash "$(git rev-parse --show-toplevel)/server/scripts/check-secrets.sh" --staged

@@ -1,0 +1,23 @@
+# T12 · gitleaks 规则：拦截 OpenAI 风格 API Key
+title = "Sky Log gitleaks config"
+
+[extend]
+useDefault = false
+
+[[rules]]
+id = "openai-api-key"
+description = "OpenAI API Key (sk- 后跟 20+ 位字母数字)"
+regex = '''sk-[A-Za-z0-9]{20,}'''
+tags = ["key", "openai"]
+
+[allowlist]
+description = "仅排除依赖与构建产物（这些目录不含源码，且可能含第三方示例）"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)dist/''',
+  '''(^|/)dist-t\d+check/''',
+  '''(^|/)target/''',
+  '''package-lock\.json$''',
+  '''pnpm-lock\.yaml$''',
+  '''(^|/)coverage/''',
+]

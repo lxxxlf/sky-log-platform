@@ -22,6 +22,8 @@ q.tmp.webp
 backend/BOOT-INF/
 server/coverage/
 frontend/dist-t*/
+server/playwright-report/
+server/test-results/
 
 
 ### IDEA ###
