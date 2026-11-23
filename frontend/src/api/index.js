@@ -189,7 +189,8 @@ export const aiApi = {
     mockApi.getSunsetForecast
   ),
   chat: pick(
-    (data) => request.post('/ai/chat', data),
+    // 页面传字符串即可；BFF 约定请求体为 { question, context? }
+    (payload) => request.post('/ai/chat', typeof payload === 'string' ? { question: payload } : payload),
     mockApi.chat
   ),
   generateCaption: pick(

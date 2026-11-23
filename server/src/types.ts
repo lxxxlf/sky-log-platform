@@ -62,6 +62,19 @@ export interface ForecastRequest {
   factors: Readonly<Record<string, number>>
 }
 
+/** 智能助手问答请求；context 允许前端传字符串或轻量对象 */
+export interface ChatRequest {
+  question: string
+  context?: string | Readonly<Record<string, unknown>>
+}
+
+/** 智能助手问答结果：engine 标识真实引擎，fallback 标识是否降级 */
+export interface ChatResult {
+  answer: string
+  engine: 'deepseek' | 'rule'
+  fallback: boolean
+}
+
 /** SSE 事件 data 负载 */
 export interface SseMeta {
   engine: 'ai' | 'rule'

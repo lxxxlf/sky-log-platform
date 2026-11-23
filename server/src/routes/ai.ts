@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { config } from '../config.js'
 import { Errors } from '../http/errors.js'
 import { requireAuth } from '../plugins/auth.js'
+import { answerChat } from '../services/chat.js'
 import { emptyUsage, streamChat } from '../services/deepseek.js'
 import { evaluateRule } from '../services/sunsetRule.js'
 import type { SseDelta, SseDone, SseMeta } from '../types.js'
@@ -12,6 +13,11 @@ const ForecastSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   factors: z.record(z.number()).default({}),
+})
+
+const ChatSchema = z.object({
+  question: z.string().trim().min(1).max(1000),
+  context: z.union([z.string().max(2000), z.record(z.unknown())]).optional(),
 })
 
 const FIRST_CHUNK_TIMEOUT_MS = 5000
@@ -24,6 +30,18 @@ function writeEvent(reply: FastifyReply, event: string, data: unknown): void {
 }
 
 export async function aiRoutes(app: FastifyInstance): Promise<void> {
+  // 智能助手问答：公开接口（curl 可直接验证）；无 Key / 超时 / 上游异常均返回规则答案。
+  // 响应刻意保持扁平 { answer, engine, fallback }，与前端 request.js 的解包逻辑兼容。
+  app.post('/api/ai/chat', async (request, reply) => {
+    const parsed = ChatSchema.safeParse(request.body)
+    if (!parsed.success) throw Errors.badRequest('问题参数错误')
+    const result = await answerChat(parsed.data)
+    if (result.fallback) {
+      app.log.warn({ traceId: String(request.id) }, 'AI 聊天降级为规则引擎')
+    }
+    return reply.send(result)
+  })
+
   app.post(
     '/api/ai/sunset-forecast',
     {

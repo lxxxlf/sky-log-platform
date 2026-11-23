@@ -47,7 +47,17 @@
             <el-icon><MagicStick /></el-icon>
             天空助手
           </div>
-          <el-tag size="small" type="warning" effect="plain">Mock 模式 · 未接入 DeepSeek</el-tag>
+          <el-tag
+            size="small"
+            :type="chatEngine === 'deepseek' ? 'success' : 'warning'"
+            effect="plain"
+          >
+            {{ engineLabel }}
+          </el-tag>
+        </div>
+
+        <div v-if="chatFallback" class="fallback-tip">
+          当前为规则引擎回复（DeepSeek 未配置、超时或上游异常），答案由本地规则生成。
         </div>
 
         <div class="chat-body" ref="chatBody">
@@ -101,7 +111,7 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { MagicStick, User, Loading, Promotion } from '@element-plus/icons-vue'
 import { aiApi } from '@/api'
 
@@ -117,6 +127,10 @@ const suggestions = ref(['晚霞怎么形成的', '火烧云拍摄参数', '云�
 const input = ref('')
 const loading = ref(false)
 const chatBody = ref()
+// 当前回答引擎：由 BFF /api/ai/chat 的 engine 字段驱动，未提问时默认规则引擎
+const chatEngine = ref('rule')
+const chatFallback = ref(false)
+const engineLabel = computed(() => (chatEngine.value === 'deepseek' ? 'DeepSeek' : '规则引擎'))
 
 function scoreColor(s) {
   if (s >= 80) return '#16a34a'
@@ -137,8 +151,14 @@ async function ask(text) {
   loading.value = true
   try {
     const res = await aiApi.chat(text)
-    messages.value.push({ role: 'assistant', content: res.data.content })
-    if (res.data.suggestions) suggestions.value = res.data.suggestions
+    // request.js 已剥掉信封并补 data 自引用；Mock 模式仍返回 { content }
+    const data = res?.data && typeof res.data === 'object' ? res.data : res
+    messages.value.push({ role: 'assistant', content: data.answer || data.content || '暂时没有可用的回答。' })
+    chatEngine.value = data.engine === 'deepseek' ? 'deepseek' : 'rule'
+    chatFallback.value = data.fallback === true
+    if (data.suggestions) suggestions.value = data.suggestions
+  } catch (e) {
+    messages.value.push({ role: 'assistant', content: '网络请求失败，请稍后再试。' })
   } finally {
     loading.value = false
     scroll()
@@ -293,6 +313,15 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   padding: 0 18px;
+}
+
+.fallback-tip {
+  padding: 8px 18px;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .ch-title {

@@ -75,6 +75,45 @@ export async function* streamChat(
   }
 }
 
+interface ChatOnceResponse {
+  choices?: Array<{ message?: { content?: unknown } }>
+}
+
+/**
+ * 非流式对话：智能助手问答使用。返回完整文本；无 Key / 上游失败 / 空回复均抛错，由调用方降级。
+ * signal 由路由层的 5 秒超时控制器提供，避免慢上游拖住请求。
+ */
+export async function chatOnce(messages: ChatMessage[], signal: AbortSignal): Promise<string> {
+  if (!config.aiAvailable || !config.DEEPSEEK_API_KEY) {
+    throw Errors.aiUnavailable()
+  }
+
+  const res = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.DEEPSEEK_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: config.DEEPSEEK_MODEL,
+      messages,
+      stream: false,
+    }),
+  })
+
+  if (!res.ok) throw new Error(`DeepSeek 上游错误: HTTP ${res.status}`)
+
+  const body: unknown = await res.json()
+  if (typeof body !== 'object' || body === null) throw new Error('DeepSeek 响应格式错误')
+  const parsed = body as ChatOnceResponse
+  const content = parsed.choices?.[0]?.message?.content
+  if (typeof content !== 'string' || content.trim().length === 0) {
+    throw new Error('DeepSeek 空回复')
+  }
+  return content.trim()
+}
+
 /** 从最后一块 usage 提取 token 统计（占位：当前流未显式回传，返回 0） */
 export function emptyUsage(): { prompt: number; completion: number } {
   return { prompt: 0, completion: 0 }

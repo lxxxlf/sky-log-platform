@@ -59,6 +59,15 @@ export default defineConfig(({ mode }) => {
           target: 'http://127.0.0.1:8787',
           changeOrigin: true
         },
+        // 智能助手问答与图片描述：Key 只在 BFF，必须走 8787 而非通配的 Spring
+        '/api/ai/chat': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: true
+        },
+        '/api/ai/caption': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: true
+        },
         '/api/map/geocode': {
           target: 'http://127.0.0.1:8787',
           changeOrigin: true

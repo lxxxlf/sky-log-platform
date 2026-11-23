@@ -13,6 +13,8 @@ const Env = z.object({
   AMAP_WEB_KEY: z.string().optional(),
   ALLOWED_ORIGINS: z.string().default('http://localhost:5173'),
   AUTH_SECRET: z.string().optional(),
+  // BFF 反向代理的上游 Spring Boot；线上只暴露 BFF 一个入口
+  SPRING_BASE: z.string().url().default('http://127.0.0.1:8080'),
   // 注意：不能用 z.coerce.boolean()，它会把字符串 "false" 判为 true
   AI_ENABLED: z.preprocess(
     (v) => (typeof v === 'string' ? v.trim().toLowerCase() === 'true' : v),

@@ -9,6 +9,7 @@ import { configRoutes } from './routes/config.js'
 import { authRoutes } from './routes/auth.js'
 import { aiRoutes } from './routes/ai.js'
 import { mapRoutes } from './routes/map.js'
+import { proxyPlugin } from './plugins/proxy.js'
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -35,6 +36,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(authRoutes)
   await app.register(aiRoutes)
   await app.register(mapRoutes)
+
+  // 兜底反向代理必须最后注册：BFF 自有静态路由优先，其余 /api/* 与 /uploads/* 转发 Spring
+  await proxyPlugin(app)
 
   app.log.info(
     {
