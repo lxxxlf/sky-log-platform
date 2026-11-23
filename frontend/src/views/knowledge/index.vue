@@ -26,6 +26,13 @@
         <div v-loading="loading" class="kb-grid">
           <div v-for="a in filtered" :key="a.id" class="kb-card" @click="open(a)">
             <div class="kb-cover" :style="coverStyle(a.cover)">
+              <img
+                v-if="photoOf(a.id)"
+                class="kb-cover-img"
+                :src="photoOf(a.id).src"
+                :alt="photoOf(a.id).alt"
+                @error="hideBroken"
+              />
               <span class="cover-cat">{{ a.category }}</span>
             </div>
             <div class="kb-body">
@@ -43,6 +50,17 @@
 
     <el-dialog v-model="detailVisible" :title="current?.title" width="680px">
       <div class="art-cat">{{ current?.category }}</div>
+      <template v-if="photoOf(current?.id)">
+        <div class="art-photo-wrap" :style="coverStyle(current?.cover)">
+          <img
+            class="art-photo"
+            :src="photoOf(current?.id).src"
+            :alt="photoOf(current?.id).alt"
+            @error="hideBroken"
+          />
+        </div>
+        <p class="art-caption">{{ photoOf(current?.id).caption }}</p>
+      </template>
       <div class="art-body" v-html="current?.content" />
     </el-dialog>
   </div>
@@ -74,6 +92,32 @@ const CONTENTS = {
   6: '<h4>魔幻时刻定义</h4><p>日落前 20 分钟到日落后 20 分钟，云层被低角度阳光染成橙红、金黄、紫红，这一窗口每天只有 <b>40 分钟左右</b>。</p><h4>为什么珍贵</h4><p>因为太阳高度角很低，阳光穿过的空气路径最长，短波蓝光被散射殆尽，剩下的红橙光才照亮云底。提前 40 分钟到场是基本功。</p>',
   7: '<h4>成数与云量</h4><p>天气预报中的云量用「成」表示：<b>1—2 成</b>为晴，<b>3—7 成</b>为多云，<b>8—10 成</b>为阴。一成约等于天空中 1/10 被云覆盖。</p><h4>晚霞最佳组合</h4><p>中高层云 4—7 成、低云 0—3 成。这个组合既能提供丰富的染色介质，又不会把夕阳完全遮住。</p>',
   8: '<h4>防潮要点</h4><p>从海边、高原或雨季带回的镜头，<b>立刻</b>放入防潮箱并放入干燥剂。温差导致的冷凝水会在镜头内壁形成霉斑，一旦出现很难彻底清除。</p><h4>清洁流程</h4><p>先气吹再镜头布，最后才用清洁液。避免用普通纸巾擦拭，会产生细微划痕。</p>'
+}
+
+/**
+ * 8 篇文章配图：全部复用 public/demo 中已有的 Unsplash 真实照片，按主题匹配。
+ * 封面与正文共用同一张图；渐变仍作为加载占位，图片加载失败时由 onerror 回退。
+ */
+const ARTICLE_PHOTOS = {
+  1: { file: 'sky-20.webp', alt: '丝缕状卷云铺满暮色天空', caption: '丝缕状卷云：高空冰晶被风拉出的纤维纹理。' },
+  2: { file: 'sky-11.webp', alt: '块状积云与傍晚天空', caption: '块状积云：热对流堆出的「花椰菜」状云顶。' },
+  3: { file: 'sky-01.webp', alt: '灰白色层积云压低天空', caption: '层积云：成片铺开的灰白云层，常伴随阴天。' },
+  4: { file: 'sky-05.webp', alt: '低角度夕阳与天空剪影', caption: '日落场景：压低曝光才能保住云层高光与层次。' },
+  5: { file: 'sky-10.webp', alt: '日落后柔和的蓝调天空', caption: '蓝调时刻：日落后天空与地面亮度逐渐接近。' },
+  6: { file: 'sky-02.webp', alt: '被夕阳染成橙红的云层', caption: '魔幻时刻：低角度阳光把中高云染成橙红。' },
+  7: { file: 'sky-06.webp', alt: '疏密相间的云块', caption: '云量与云型：散开的云块是判断成数的直观参照。' },
+  8: { file: 'sky-17.webp', alt: '瀑布旁潮湿的拍摄环境', caption: '潮湿环境：户外拍摄后器材防潮是基本功。' }
+}
+
+function photoOf(id) {
+  const p = ARTICLE_PHOTOS[id]
+  if (!p) return null
+  return { ...p, src: `${import.meta.env.BASE_URL}demo/${p.file}` }
+}
+
+function hideBroken(event) {
+  // 隐藏裂图，露出底层由 coverStyle() 生成的渐变占位
+  event.target.style.display = 'none'
 }
 
 function countOf(c) {
@@ -175,6 +219,13 @@ onMounted(async () => {
 .kb-cover {
   height: 132px;
   position: relative;
+
+  .kb-cover-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
 }
 
 .cover-cat {
@@ -230,6 +281,29 @@ onMounted(async () => {
   padding: 3px 10px;
   border-radius: 10px;
   margin-bottom: 14px;
+}
+
+.art-photo-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+
+  .art-photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 10px;
+  }
+}
+
+.art-caption {
+  margin: 8px 0 16px;
+  font-size: 12px;
+  color: var(--sk-text-secondary);
 }
 
 .art-body {
