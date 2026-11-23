@@ -5,7 +5,11 @@
 复现六因子评分，验证标定门禁：
   - 四档分布（极高≥78 / 较高60-77 / 一般40-59 / 较低<40）都有样本，极高 8~15 天
   - 云结构分（中云归一化因子）最大值 > 55
-  - 回测「预测为正(≥70)」≥10 次，可算 precision / recall
+  - 排序评估：按分数降序取 Top-10 / Top-20 的命中率 precision@K，
+    及相对随机基线（规则正样本数 / 样本总数）的提升倍数
+
+固定阈值 70 会把 38/300 判为正例，而规则正样本仅 7 天，threshold precision 失去区分度，
+故改用排序评估。注意：标签为规则标注，非人工观测，仅作 sanity check。
 
 与 sunsetScore.ts / SunsetScoreCalculator.java / seed.mjs 公式完全一致。
 用法：python scripts/analyze-score.py
@@ -83,25 +87,31 @@ cmax = max(cloud_scores)
 print(f"云结构分 min={min(cloud_scores):.1f} max={cmax:.1f} avg={sum(cloud_scores)/n:.1f}")
 print(f"门禁2 云结构分最大值>55: {'PASS' if cmax > 55 else 'FAIL'} (实测 {cmax:.1f})")
 
-# 门禁3：预测为正(≥70) ≥10 次，算 precision / recall
-# 定义「正样本GroundTruth」= 真实观测中降水为0且中云适中(45~75)且低云<30 的日子（物理上确易出片）
-def ground_truth(r):
+# 门禁3：排序评估。标签为规则标注，非人工观测，仅作 sanity check。
+# 规则标签 = 降水为 0 且中云适中(45~75) 且低云<30 的日子（物理上确易出片）。
+def rule_label(r):
     return r["precipitation"] == 0 and 45 <= r["cloudMid"] <= 75 and r["cloudLow"] < 30
 
-tp = sum(1 for r, s in zip(records, scores) if s >= 70 and ground_truth(r))
-fp = sum(1 for r, s in zip(records, scores) if s >= 70 and not ground_truth(r))
-fn = sum(1 for r, s in zip(records, scores) if s < 70 and ground_truth(r))
-predicted_pos = tp + fp
-actual_pos = tp + fn
-precision = tp / predicted_pos if predicted_pos else 0
-recall = tp / actual_pos if actual_pos else 0
-print(f"回测 预测为正(≥70)次数={predicted_pos}  真实正样本={actual_pos}")
-print(f"  TP={tp} FP={fp} FN={fn}  precision={precision:.3f} recall={recall:.3f}")
-print(f"门禁3 预测为正≥10: {'PASS' if predicted_pos >= 10 else 'FAIL'}")
+
+n_pos = sum(1 for r in records if rule_label(r))
+baseline = n_pos / n
+# 同分按 seed 中的 id 顺序打破平局，保证结果确定可复现
+ranked = sorted(range(n), key=lambda i: (-scores[i], i))
+print("排序评估（标签为规则标注，非人工观测，仅作 sanity check）")
+print(f"规则正样本={n_pos}/{n}  随机基线 precision={baseline:.3f} ({baseline*100:.1f}%)")
+p_at_k = {}
+for k in (10, 20):
+    hits = [records[i] for i in ranked[:k] if rule_label(records[i])]
+    p = len(hits) / k
+    p_at_k[k] = p
+    print(f"Top-{k}: 命中={len(hits)}  precision@{k}={p:.3f}  基线提升={p/baseline:.1f}x")
+    print(f"  命中日期: {', '.join(r['sourceDate'] for r in hits) or '无'}")
+gate3 = all(p > baseline for p in p_at_k.values())
+print(f"门禁3 precision@10/@20 均高于随机基线: {'PASS' if gate3 else 'FAIL'}")
 
 # 首页「极佳出片日」= 极高档天数
 print(f"首页极佳出片日显示值: {buckets['极高(>=78)']} (非 0 即达标)")
 
-if not (gate1 and cmax > 55 and predicted_pos >= 10 and buckets["极高(>=78)"] > 0):
+if not (gate1 and cmax > 55 and gate3 and buckets["极高(>=78)"] > 0):
     raise SystemExit(1)
 print("全部门禁 PASS")
