@@ -100,7 +100,7 @@
         </div>
 
         <div class="rb-footer">
-          <el-button type="primary" :icon="Download" @click="exportCard">导出分享卡片</el-button>
+          <el-button type="primary" :icon="Download" :loading="exporting" @click="exportCard">导出年度长图</el-button>
           <el-button :icon="Printer" @click="print">打印报告</el-button>
         </div>
       </div>
@@ -113,9 +113,11 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick, Download, Printer } from '@element-plus/icons-vue'
 import { analysisApi, aiApi } from '@/api'
+import { downloadReportImage } from '@/utils/reportCanvas'
 
 const loading = ref(false)
 const aiLoading = ref(false)
+const exporting = ref(false)
 const aiText = ref('')
 const aiEngine = ref('template')
 const data = reactive({})
@@ -138,7 +140,20 @@ async function genReport() {
 }
 
 async function exportCard() {
-  ElMessage.success('分享卡片生成将在分享中心实现，已跳转')
+  exporting.value = true
+  try {
+    // 同域封面图（demo 目录随前端发布），避免 canvas 跨域污染
+    await downloadReportImage({
+      ...data,
+      coverUrl: '/demo/sky-12.webp',
+      shareUrl: window.location.origin + window.location.pathname
+    })
+    ElMessage.success('年度长图已导出')
+  } catch (err) {
+    ElMessage.error(err?.message || '导出失败，请重试')
+  } finally {
+    exporting.value = false
+  }
 }
 
 function print() {

@@ -63,6 +63,6 @@ public class AnalysisController {
         if (year == null || year.isBlank()) {
             year = analysisService.latestYear(userId);
         }
-        return Result.success(analysisService.annualReport(userId, year));
+        return Result.success(analysisService.annualReportCached(userId, year));
     }
 }

@@ -25,6 +25,34 @@ public class AnalysisService {
 
     private final SkyRecordMapper recordMapper;
 
+    /** 年度报告缓存：key=userId|year，value=带时间戳的快照（T08：10 分钟 TTL） */
+    private final java.util.concurrent.ConcurrentHashMap<String, CacheEntry> annualCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long CACHE_TTL_MS = 10 * 60 * 1000;
+
+    private static class CacheEntry {
+        final long time;
+        final Map<String, Object> data;
+        CacheEntry(long time, Map<String, Object> data) { this.time = time; this.data = data; }
+    }
+
+    /** 带 10 分钟缓存的年度报告入口 */
+    public Map<String, Object> annualReportCached(Long userId, String year) {
+        String key = userId + "|" + year;
+        long now = System.currentTimeMillis();
+        CacheEntry hit = annualCache.get(key);
+        if (hit != null && now - hit.time < CACHE_TTL_MS) {
+            log.debug("年度报告命中缓存: {}", key);
+            return hit.data;
+        }
+        Map<String, Object> fresh = annualReport(userId, year);
+        annualCache.put(key, new CacheEntry(now, fresh));
+        // 简易容量控制：超过 200 条时清理过期项，防止无界增长
+        if (annualCache.size() > 200) {
+            annualCache.entrySet().removeIf(e -> now - e.getValue().time >= CACHE_TTL_MS);
+        }
+        return fresh;
+    }
+
     /** 概览统计 */
     public Map<String, Object> summary(Long userId) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -148,10 +176,18 @@ public class AnalysisService {
 
         Map<String, Object> raw = recordMapper.selectAnnualReport(userId, year);
         if (raw == null || num(RowUtil.pick(raw, "totalRecords")).intValue() == 0) {
+            // 空年份返回全 0 完整字段，前端不出现 undefined / 报错（T08）
             result.put("totalRecords", 0);
             result.put("observeDays", 0);
             result.put("cities", 0);
+            result.put("avgCloud", 0);
+            result.put("topScore", 0);
+            result.put("longestStreak", 0);
             result.put("topTags", List.of());
+            result.put("firstRecord", null);
+            result.put("bestRecord", null);
+            result.put("peakMonth", null);
+            result.put("favoriteWeather", null);
             return result;
         }
 
