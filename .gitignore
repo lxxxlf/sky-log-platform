@@ -4,6 +4,8 @@
 **/dist/
 **/dist-verify*/
 **/dist-t01check/
+**/dist-finalcheck/
+**/dist-*check*/
 **/target/
 frontend/dist/
 backend/target/
@@ -11,6 +13,12 @@ frontend/node_modules/
 
 # vite 构建配置热更新时产生的临时文件
 *.timestamp-*.mjs
+
+# 临时校验脚本 / 解压中间产物（不进仓库）
+*.tmp.ts
+backend/BOOT-INF/
+server/coverage/
+
 
 ### IDEA ###
 .idea/
@@ -39,6 +47,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 演示素材中间产物（原图不进仓库，仅压缩后 WebP 进仓库） ###
+server/seed/photos-raw/
 
 ### 运行时数据 ###
 uploads/

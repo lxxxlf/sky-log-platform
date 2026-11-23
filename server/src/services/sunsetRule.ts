@@ -1,79 +1,50 @@
 import type { ForecastRequest, SseDone } from '../types.js'
+import { evaluateSunset, type SunsetInputs } from './sunsetScore.js'
 
 /**
- * 规则引擎占位（可运行）。
- * T09 将替换为六因子模型（云量/高云/湿度/能见度/太阳高度角/历史成功率）。
- * 当前版本：对 factors 各维度做 0~1 归一化后加权，保证无 Key 时也能产出完整分数。
+ * 规则引擎：把前端传来的 factors 映射到 T09 六因子模型并产出可溯源评分。
+ *
+ * 六因子键兼容多种别名（云量百分数 / 0-1 / 物理量），缺失由 sunsetScore 按 0.5 归因。
+ * AI 降级（无 Key / 超时）走这里，保证无第三方依赖也能产出完整分数与溯源明细。
  */
-const WEIGHTS: Readonly<Record<string, number>> = {
-  cloud: 0.45,
-  precipitation: 0.25,
-  wind: 0.15,
-  visibility: 0.15,
+function pickNumber(factors: Readonly<Record<string, number>>, ...keys: string[]): number | undefined {
+  for (const k of keys) {
+    const v = factors[k]
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+  }
+  return undefined
 }
 
-function clamp01(n: number): number {
-  return Math.min(1, Math.max(0, n))
+/** 兼容 0-1 与百分数两种输入：>1 视为百分数 */
+function toPercent(v: number | undefined): number | undefined {
+  if (v === undefined) return undefined
+  return v > 1 ? v : v * 100
 }
 
-/** 单个因子归一化到 0~1（越大越有利于晚霞） */
-function normalizeFactor(key: string, raw: number, all: Readonly<Record<string, number>>): number {
-  // 兼容两种输入：0~1 直接分，或百分数/物理量
-  const value = raw > 1 ? raw / 100 : raw
-  switch (key) {
-    case 'cloud':
-      // 云量适中最好（30%~70%），过少或过满都扣分
-      return clamp01(1 - Math.abs(value - 0.5) * 2)
-    case 'precipitation':
-      return clamp01(1 - value)
-    case 'wind':
-      return clamp01(1 - value / 0.6)
-    case 'visibility':
-      return clamp01(value >= 0.15 ? 1 : value / 0.15)
-    case 'humidity': {
-      // 湿度 40%~70% 最佳
-      const h = clamp01(value)
-      return clamp01(1 - Math.abs(h - 0.55) / 0.45)
-    }
-    default: {
-      // 未知因子：avoid unused param，按通用越大越好处理
-      void all
-      return clamp01(value)
-    }
+function toInputs(req: ForecastRequest): SunsetInputs {
+  const f = req.factors
+  return {
+    cloudMid: toPercent(pickNumber(f, 'cloudMid', 'cloud_mid', 'cloud')),
+    cloudHigh: toPercent(pickNumber(f, 'cloudHigh', 'cloud_high', 'highCloud', 'high')),
+    cloudLow: toPercent(pickNumber(f, 'cloudLow', 'cloud_low', 'lowCloud', 'low')),
+    visibility: pickNumber(f, 'visibility', 'vis'),
+    // precipitation：百分数/物理量（mm），sunsetScore 内按 1-pr*0.6 归一
+    precipitation: pickNumber(f, 'precipitation', 'precip', 'rain'),
+    solar: pickNumber(f, 'solar', 'solarElevation'),
+    date: req.date,
   }
 }
 
 export function evaluateRule(req: ForecastRequest): SseDone {
-  const factorScores: Record<string, number> = {}
-  let total = 0
-  let weightSum = 0
-
-  for (const [key, weight] of Object.entries(WEIGHTS)) {
-    const raw = req.factors[key]
-    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue
-    const score = normalizeFactor(key, raw, req.factors)
-    factorScores[key] = Number(score.toFixed(4))
-    total += score * weight
-    weightSum += weight
-  }
-
-  // 若前端传来的因子名与内置权重完全不匹配，退化为所有因子等权
-  if (weightSum === 0) {
-    const entries = Object.entries(req.factors).filter(
-      (entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]),
-    )
-    for (const [key, raw] of entries) {
-      const score = normalizeFactor(key, raw, req.factors)
-      factorScores[key] = Number(score.toFixed(4))
-      total += score
-      weightSum += 1
-    }
-  }
-
-  const score = weightSum > 0 ? Math.round(clamp01(total / weightSum) * 100) : 60
+  const result = evaluateSunset(toInputs(req))
+  // factors 输出保持 0-1 归一化分（与旧版一致，前端展示百分比条用的就是 0-1×100）
+  const factors: Record<string, number> = { ...result.factors }
   return {
-    score,
-    factors: factorScores,
+    score: result.score,
+    factors,
     usage: { prompt: 0, completion: 0 },
+    confidence: result.confidence,
+    missing: result.missing,
+    level: result.level,
   }
 }

@@ -80,6 +80,12 @@ export interface SseDone {
   score: number
   factors: Readonly<Record<string, number>>
   usage: SseUsage
+  /** T09 新增（可选，不破坏现有前端）：置信度 0-1 */
+  confidence?: number
+  /** T09 新增（可选）：缺失因子键 */
+  missing?: ReadonlyArray<string>
+  /** T09 新增（可选）：等级 */
+  level?: string
 }
 
 /** 逆地理编码返回（成功） */

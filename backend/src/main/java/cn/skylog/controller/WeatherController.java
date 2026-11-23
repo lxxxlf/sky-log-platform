@@ -63,12 +63,12 @@ public class WeatherController {
     @Operation(summary = "晚霞出片指数计算（规则引擎，无需联网）")
     @GetMapping("/sunset-score")
     public Result<SunsetScoreCalculator.ScoreResult> sunsetScore(
-            @RequestParam(defaultValue = "0") Double cloudLow,
-            @RequestParam(defaultValue = "0") Double cloudMid,
-            @RequestParam(defaultValue = "0") Double cloudHigh,
-            @RequestParam(defaultValue = "0") Double precipitation,
-            @RequestParam(defaultValue = "0") Double windSpeed,
-            @RequestParam(defaultValue = "20000") Double visibility) {
+            @RequestParam(required = false) Double cloudLow,
+            @RequestParam(required = false) Double cloudMid,
+            @RequestParam(required = false) Double cloudHigh,
+            @RequestParam(required = false) Double precipitation,
+            @RequestParam(required = false) Double windSpeed,
+            @RequestParam(required = false) Double visibility) {
         return Result.success(SunsetScoreCalculator.calculate(
                 cloudLow, cloudMid, cloudHigh, precipitation, windSpeed, visibility));
     }

@@ -2,74 +2,126 @@ package cn.skylog.util;
 
 import lombok.Data;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * 晚霞出片指数规则引擎
+ * T09 六因子晚霞出片指数规则引擎（Java 镜像）。
  *
- * <p>核心思想：晚霞的成因是「日落时低角度阳光穿过大气后，只剩红橙波段照亮中高层云底」，
- * 因此必要条件是：</p>
- * <ol>
- *   <li><b>中高层云存在</b>——提供染色介质，且不能把太阳完全遮住</li>
- *   <li><b>无降水</b>——雨水会完全散射掉橙色波段</li>
- *   <li><b>风速适中</b>——风太大云会散，太小云层死板</li>
- *   <li><b>能见度高</b>——低能见度下远景天空灰暗无光</li>
- * </ol>
+ * <p>六因子：中云量 / 高云层次 / 低云通透 / 能见度 / 太阳高度角季节 / 无降水成功率。
+ * 与前端 BFF 的 {@code server/src/services/sunsetScore.ts} 及种子脚本
+ * {@code server/scripts/seed.mjs} 公式完全一致，权重由真实样本标定得到。</p>
+ *
+ * <p>保留原 {@code calculate(cloudLow, cloudMid, cloudHigh, precipitation, windSpeed, visibility)}
+ * 签名以兼容全部现有调用点；内部改用六因子。缺因子按 0.5 归因并记入 missing，
+ * 置信度随缺失数降级（分数向 50 收缩）。每一因子可通过 factors 列表溯源。</p>
  */
 public class SunsetScoreCalculator {
 
-    /** 低云占比权重反比：低云越多越遮挡夕阳 */
-    private static final double LOW_PENALTY = 0.18;
-    private static final double MID_WEIGHT = 0.28;
-    private static final double HIGH_WEIGHT = 0.17;
-    private static final double RAIN_WEIGHT = 0.25;
-    private static final double WIND_WEIGHT = 0.15;
-    private static final double VISIBILITY_WEIGHT = 0.15;
+    /** 六因子权重（和为 1.0） */
+    private static final double W_CLOUD_MID = 0.32;
+    private static final double W_HIGH_RATIO = 0.14;
+    private static final double W_LOW_CLEAR = 0.10;
+    private static final double W_VISIBILITY = 0.10;
+    private static final double W_SOLAR = 0.10;
+    private static final double W_SUCCESS = 0.24;
+    /** 能见度满分阈值（米）：晚霞看云底，8km 即满，破除「云多→能见度低」负相关 */
+    private static final double VIS_FULL_M = 8000.0;
 
+    private static double clamp01(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0.5;
+        return Math.max(0.0, Math.min(1.0, v));
+    }
+
+    /** 单因子归一化，返回 0-1（越大越利于晚霞） */
+    private static double normalize(String key, double raw, double cloudLow, double cloudMid, double cloudHigh) {
+        switch (key) {
+            case "cloudMid":
+                return clamp01(1 - Math.abs(raw - 57) / 60);
+            case "highRatio": {
+                double total = cloudLow + cloudMid + cloudHigh;
+                if (total <= 0) return 0.5;
+                return clamp01(1 - Math.abs(raw / total - 0.32) / 0.35);
+            }
+            case "lowClear":
+                return clamp01(1 - raw / 70);
+            case "visibility":
+                return clamp01(raw / VIS_FULL_M);
+            case "solar":
+                return 0.65 + clamp01(raw) * 0.35;
+            case "success":
+                return clamp01(1 - raw * 0.6);
+            default:
+                return 0.5;
+        }
+    }
+
+    /** 置信度：无缺失=1，每缺一个降 0.12，下限 0.4 */
+    private static double confidenceOf(int missing) {
+        return Math.max(0.4, 1 - missing * 0.12);
+    }
+
+    /**
+     * 六因子评分（兼容旧签名）。
+     * 因签名不含日期，太阳高度角因子按中性 0.5 近似（对应季节中等的 0.825）。
+     */
     public static ScoreResult calculate(Double cloudLow, Double cloudMid, Double cloudHigh,
-                                       Double precipitation, Double windSpeed, Double visibility) {
-        double cl = nz(cloudLow);
-        double cm = nz(cloudMid);
-        double ch = nz(cloudHigh);
-        double rain = nz(precipitation);
-        double wind = nz(windSpeed);
-        double vis = visibility == null ? 20000 : visibility;
+                                        Double precipitation, Double windSpeed, Double visibility) {
+        double cl = nz(cloudLow), cm = nz(cloudMid), ch = nz(cloudHigh);
+        double pr = nz(precipitation), vis = visibility == null ? VIS_FULL_M : visibility;
 
-        // 1. 云结构分（0-100）
-        // 中云最优（提供主要染色层），高云次之（增加层次），低云扣分（遮挡）
-        double cloudScore = cm * MID_WEIGHT * 3.33 + ch * HIGH_WEIGHT * 3.33 - cl * LOW_PENALTY * 3.33;
-        cloudScore = clamp(cloudScore);
+        // 六因子原始值（null 视为缺失 → 0.5 归因）；本签名下 solar 恒有中性值
+        double solarRaw = 0.5;
+        double[] raws = {cm, ch, cl, vis, solarRaw, pr};
+        String[] keys = {"cloudMid", "highRatio", "lowClear", "visibility", "solar", "success"};
+        double[] weights = {W_CLOUD_MID, W_HIGH_RATIO, W_LOW_CLEAR, W_VISIBILITY, W_SOLAR, W_SUCCESS};
 
-        // 2. 降水分（0-100）：0mm 满分，1mm 扣 40 分，之后线性衰减
-        double rainScore = clamp(100 - rain * 40);
+        double weightedSum = 0, presentWeight = 0, missingCount = 0;
+        List<Factor> factors = new ArrayList<>();
+        for (int i = 0; i < keys.length; i++) {
+            String key = keys[i];
+            // 逐因子判断缺失：本签名中四个气象量各自可空，solar 由中性值兜底不缺
+            boolean thisMissing;
+            switch (key) {
+                case "cloudMid": thisMissing = cloudMid == null; break;
+                case "highRatio": thisMissing = cloudHigh == null; break;
+                case "lowClear": thisMissing = cloudLow == null; break;
+                case "visibility": thisMissing = visibility == null; break;
+                case "solar": thisMissing = false; break; // 由中性值兜底
+                case "success": thisMissing = precipitation == null; break;
+                default: thisMissing = true;
+            }
+            double value = thisMissing ? 0.5 : normalize(key, raws[i], cl, cm, ch);
+            if (thisMissing) {
+                missingCount++;
+            } else {
+                weightedSum += value * weights[i];
+                presentWeight += weights[i];
+            }
+            Double rawOut = thisMissing ? null : round4(raws[i]);
+            factors.add(new Factor(key, rawOut, round4(value), weights[i], thisMissing));
+        }
 
-        // 3. 风速分（0-100）：0~15km/h 理想，之后快速衰减
-        double windScore = wind <= 15
-                ? 100 - wind * 2
-                : Math.max(0, 70 - (wind - 15) * 4);
-
-        // 4. 能见度分（0-100）：20km 以上满分
-        double visScore = clamp(vis / 20000.0 * 100);
-
-        double total = cloudScore * 0.45
-                + rainScore * RAIN_WEIGHT
-                + windScore * WIND_WEIGHT
-                + visScore * VISIBILITY_WEIGHT;
-
-        int score = (int) Math.round(clamp(total));
+        double confidence = confidenceOf((int) missingCount);
+        double base = presentWeight > 0 ? weightedSum / presentWeight : 0.5;
+        int score = (int) Math.round(clamp01(base * confidence + 0.5 * (1 - confidence)) * 100);
 
         ScoreResult result = new ScoreResult();
         result.setScore(score);
         result.setLevel(levelOf(score));
-        result.setAdvice(adviceOf(score, cl, cm, ch, rain, wind, vis));
-        result.setCloudScore((int) Math.round(cloudScore));
-        result.setRainScore((int) Math.round(rainScore));
-        result.setWindScore((int) Math.round(windScore));
-        result.setVisibilityScore((int) Math.round(visScore));
+        result.setAdvice(adviceOf(score));
+        result.setConfidence(round4(confidence));
+        result.setMissing((int) missingCount);
+        result.setFactors(factors);
+        // 兼容旧字段：cloudScore 映射为中云归一分 ×100，其余保留合理值
+        result.setCloudScore((int) Math.round(normalize("cloudMid", cm, cl, cm, ch) * 100));
+        result.setRainScore((int) Math.round(normalize("success", pr, cl, cm, ch) * 100));
+        result.setWindScore((int) Math.round(normalize("lowClear", cl, cl, cm, ch) * 100));
+        result.setVisibilityScore((int) Math.round(normalize("visibility", vis, cl, cm, ch) * 100));
         return result;
     }
 
-    /**
-     * 根据云量与降水派生天气描述
-     */
+    /** 根据云量与降水派生天气描述 */
     public static String weatherDesc(Double cloudCover, Double precipitation) {
         double cc = nz(cloudCover);
         double p = nz(precipitation);
@@ -80,27 +132,16 @@ public class SunsetScoreCalculator {
     }
 
     private static String levelOf(int score) {
-        if (score >= 80) return "极佳";
-        if (score >= 60) return "良好";
+        if (score >= 78) return "极高";
+        if (score >= 60) return "较高";
         if (score >= 40) return "一般";
-        return "较差";
+        return "较低";
     }
 
-    private static String adviceOf(int score, double cl, double cm, double ch, double rain, double wind, double vis) {
-        if (score >= 80) {
-            return "中高层云配合极佳，日落前 40 分钟到位，注意高光溢出";
-        }
-        if (score >= 60) {
-            return "云结构不错，日落时会有明显染色，建议提前占位";
-        }
-        if (score >= 40) {
-            if (cl > 60) return "低云偏厚，可能遮挡夕阳，建议改日或等待云隙";
-            if (cm < 20 && ch < 20) return "云量不足，染色介质少，难以出彩";
-            return "有一些云但层次不足，可以拍但效果有限";
-        }
-        if (rain > 0) return "有降水，橙色波段会被雨水散射，不建议拍摄";
-        if (wind > 25) return "风速过大，云层会被吹散，难以维持形态";
-        if (vis < 8000) return "能见度过低，天空灰暗，光线条件差";
+    private static String adviceOf(int score) {
+        if (score >= 78) return "中高层云配合极佳，日落前 40 分钟到位，注意高光溢出";
+        if (score >= 60) return "云结构不错，日落时会有明显染色，建议提前占位";
+        if (score >= 40) return "有一些云但层次不足，可以拍但效果有限";
         return "云量条件不佳，建议改日再试";
     }
 
@@ -108,8 +149,25 @@ public class SunsetScoreCalculator {
         return d == null ? 0 : d;
     }
 
-    private static double clamp(double v) {
-        return Math.max(0, Math.min(100, v));
+    private static double round4(double v) {
+        return Math.round(v * 10000.0) / 10000.0;
+    }
+
+    @Data
+    public static class Factor {
+        private final String key;
+        private final Double raw;
+        private final double value;
+        private final double weight;
+        private final boolean missing;
+
+        public Factor(String key, Double raw, double value, double weight, boolean missing) {
+            this.key = key;
+            this.raw = raw;
+            this.value = value;
+            this.weight = weight;
+            this.missing = missing;
+        }
     }
 
     @Data
@@ -121,5 +179,11 @@ public class SunsetScoreCalculator {
         private int rainScore;
         private int windScore;
         private int visibilityScore;
+        /** T09 新增：置信度 0-1 */
+        private double confidence;
+        /** T09 新增：缺失因子数 */
+        private int missing;
+        /** T09 新增：六因子溯源明细 */
+        private List<Factor> factors;
     }
 }
