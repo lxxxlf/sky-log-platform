@@ -1,5 +1,7 @@
 package cn.skylog.dto;
 
+import cn.skylog.common.util.FlexibleLocalDateTimeDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
@@ -20,6 +22,7 @@ public class CreateRecordDTO {
     private String description;
 
     @NotNull(message = "拍摄时间不能为空")
+    @JsonDeserialize(using = FlexibleLocalDateTimeDeserializer.class)
     private LocalDateTime shootTime;
 
     private String cityName;

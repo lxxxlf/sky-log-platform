@@ -16,8 +16,12 @@ frontend/node_modules/
 
 # 临时校验脚本 / 解压中间产物（不进仓库）
 *.tmp.ts
+*.tmp.mjs
+*.tmp.webp
+q.tmp.webp
 backend/BOOT-INF/
 server/coverage/
+frontend/dist-t*/
 
 
 ### IDEA ###

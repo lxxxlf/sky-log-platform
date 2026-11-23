@@ -6,6 +6,7 @@ import cn.skylog.dto.CreateRecordDTO;
 import cn.skylog.dto.RecordQuery;
 import cn.skylog.entity.SkyRecord;
 import cn.skylog.service.RecordService;
+import cn.skylog.storage.StorageService;
 import cn.skylog.util.ExifReader;
 import cn.skylog.vo.PageResult;
 import io.swagger.v3.oas.annotations.Operation;
@@ -44,9 +45,7 @@ public class RecordController {
     private final JwtUtil jwtUtil;
     /** Spring 配置的 ObjectMapper，已注册 JavaTimeModule，能解析 LocalDateTime */
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
-
-    @Value("${sky.upload.dir}")
-    private String uploadDir;
+    private final StorageService storageService;
 
     @Operation(summary = "分页查询天空记录")
     @GetMapping
@@ -243,25 +242,9 @@ public class RecordController {
     }
 
     /**
-     * 保存上传的图片，返回可访问的相对路径
+     * 保存上传的图片（委托给存储抽象，T07）
      */
     private String saveFile(MultipartFile file) {
-        try {
-            String original = file.getOriginalFilename();
-            String ext = original != null && original.contains(".")
-                    ? original.substring(original.lastIndexOf('.') + 1).toLowerCase()
-                    : "jpg";
-            String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
-
-            Path dir = Paths.get(uploadDir).toAbsolutePath().normalize();
-            Files.createDirectories(dir);
-            Path dest = dir.resolve(filename);
-            file.transferTo(dest.toFile());
-
-            return "/uploads/" + filename;
-        } catch (IOException e) {
-            log.error("文件保存失败", e);
-            throw new cn.skylog.common.exception.BusinessException("图片保存失败");
-        }
+        return storageService.store(file, "records");
     }
 }

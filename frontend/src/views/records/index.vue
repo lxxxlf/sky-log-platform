@@ -253,9 +253,12 @@
 
       <template #footer>
         <div class="dialog-footer" v-if="step < 3">
-          <el-button v-if="step > 0" @click="step--">上一步</el-button>
-          <el-button @click="uploadVisible = false">取消</el-button>
-          <el-button type="primary" :disabled="step === 0 && !fileInfo.url" @click="next">
+          <span v-if="uploading" class="upload-progress">{{ uploadProgress }}</span>
+          <el-button v-if="step > 0" :disabled="uploading" @click="step--">上一步</el-button>
+          <el-button :disabled="uploading" @click="uploading ? uploadQueue?.cancel() : (uploadVisible = false)">
+            {{ uploading ? '取消上传' : '取消' }}
+          </el-button>
+          <el-button type="primary" :loading="uploading" :disabled="step === 0 && !fileInfo.url" @click="next">
             {{ step === 2 ? '保存记录' : '下一步' }}
           </el-button>
         </div>
@@ -293,6 +296,8 @@ import { Plus, Refresh, Search, UploadFilled, Aim, MapLocation, Star, Delete, Cl
 import { recordApi, analysisApi } from '@/api'
 import { fetchRecordsCursor } from '@/api/bff/records'
 import { readExif, normalizeExifDate } from '@/utils/exif'
+import { readExifExtended } from '@/utils/exifExtended'
+import { UploadQueue } from '@/utils/imageCompress'
 import { lqipUrl } from '@/utils/lqip'
 
 const router = useRouter()
@@ -315,7 +320,10 @@ const step = ref(0)
 const locating = ref(false)
 const scoreRange = ref([0, 100])
 const dateRange = ref([])
-const fileInfo = reactive({ url: '', name: '', exifTime: '', camera: '' })
+const fileInfo = reactive({ url: '', name: '', exifTime: '', camera: '', rawFile: null, aperture: null, shutter: null, iso: null, gpsLat: null, gpsLng: null })
+const uploading = ref(false)
+const uploadProgress = ref('')
+let uploadQueue = null
 const allTags = ['晚霞', '朝霞', '火烧云', '层积云', '积云', '卷云', '星空', '彩虹', '蓝调时刻', '云海']
 
 const query = reactive({ page: 1, size: 12, city: '', weatherDesc: '', keyword: '' })
@@ -481,10 +489,8 @@ async function remove(r) {
 
 function openUpload() {
   step.value = 0
-  fileInfo.url = ''
-  fileInfo.name = ''
-  fileInfo.exifTime = ''
-  fileInfo.camera = ''
+  if (fileInfo.url) URL.revokeObjectURL(fileInfo.url)
+  Object.assign(fileInfo, { url: '', name: '', exifTime: '', camera: '', rawFile: null, aperture: null, shutter: null, iso: null, gpsLat: null, gpsLng: null })
   Object.assign(form, {
     title: '',
     description: '',
@@ -500,16 +506,19 @@ function openUpload() {
 // 真实 EXIF 解析：读取拍摄时间、机型与分辨率，失败则回退为当前时间
 async function onFileChange(file) {
   if (!file?.raw) return
+  fileInfo.rawFile = file.raw
+  if (fileInfo.url) URL.revokeObjectURL(fileInfo.url)
   fileInfo.url = URL.createObjectURL(file.raw)
   fileInfo.name = file.name
   fileInfo.exifTime = ''
   fileInfo.camera = ''
+  Object.assign(fileInfo, { aperture: null, shutter: null, iso: null, gpsLat: null, gpsLng: null })
   form.title = file.name.replace(/\.[^.]+$/, '')
 
   // 先给个当前时间占位，避免用户面对空白输入框
   form.shootTime = formatNow(new Date())
 
-  const exif = await readExif(file.raw)
+  const [exif, ext] = await Promise.all([readExif(file.raw), readExifExtended(file.raw)])
   const time = normalizeExifDate(exif.dateTime)
   if (time) {
     fileInfo.exifTime = time
@@ -517,6 +526,16 @@ async function onFileChange(file) {
   }
   if (exif.model) {
     fileInfo.camera = [exif.make, exif.model].filter(Boolean).join(' ')
+  }
+  // 扩展 EXIF：光圈/快门/ISO/GPS，写入元数据随记录保存
+  fileInfo.aperture = ext.aperture
+  fileInfo.shutter = ext.shutter
+  fileInfo.iso = ext.iso
+  fileInfo.gpsLat = ext.gpsLat
+  fileInfo.gpsLng = ext.gpsLng
+  if (ext.gpsLat != null && ext.gpsLng != null && !form.latitude) {
+    form.latitude = ext.gpsLat
+    form.longitude = ext.gpsLng
   }
 }
 
@@ -588,12 +607,47 @@ async function next() {
     return
   }
   if (step.value === 2) {
-    const res = await recordApi.createRecord({ ...form, imageSeed: Date.now() % 9999 })
-    lastCreatedId.value = res.data.id
-    step.value = 3
+    await submitUpload()
     return
   }
   step.value++
+}
+
+/** T07：Worker 压缩 → FormData 上传 → 记录落库（含 EXIF 元数据） */
+async function submitUpload() {
+  if (!fileInfo.rawFile) {
+    ElMessage.warning('请选择要上传的照片')
+    return
+  }
+  uploading.value = true
+  uploadProgress.value = '正在压缩图片…'
+  try {
+    uploadQueue = new UploadQueue(3, 2)
+    const meta = {
+      ...form,
+      aperture: fileInfo.aperture, shutter: fileInfo.shutter, iso: fileInfo.iso,
+      gpsLat: fileInfo.gpsLat, gpsLng: fileInfo.gpsLng
+    }
+    const results = await uploadQueue.run([{ file: fileInfo.rawFile, meta }], async (_task, main, signal) => {
+      uploadProgress.value = '正在上传…'
+      const fd = new FormData()
+      fd.append('file', new File([main], fileInfo.name.replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp' }))
+      fd.append('meta', JSON.stringify(meta))
+      const res = await recordApi.createRecord(fd)
+      if (signal.aborted) throw new Error('已取消')
+      return { ok: true, recordId: res.data?.id }
+    })
+    if (!results[0]?.ok) throw new Error(results[0]?.error || '上传失败')
+    lastCreatedId.value = results[0].recordId
+    step.value = 3
+    ElMessage.success('上传成功')
+  } catch (err) {
+    ElMessage.error(err?.message || '上传失败，请重试')
+  } finally {
+    uploading.value = false
+    uploadProgress.value = ''
+    uploadQueue = null
+  }
 }
 
 const lastCreatedId = ref(null)
@@ -817,5 +871,12 @@ onUnmounted(() => {
 
 .success-step {
   padding: 0;
+}
+
+.upload-progress {
+  float: left;
+  line-height: 32px;
+  color: #409eff;
+  font-size: 13px;
 }
 </style>
