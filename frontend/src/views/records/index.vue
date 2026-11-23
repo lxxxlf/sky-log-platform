@@ -51,11 +51,21 @@
       <el-button :icon="Refresh" @click="reset">重置</el-button>
     </div>
 
-    <!-- 卡片流 -->
-    <div v-loading="loading" class="record-grid">
+    <!-- 卡片流（T06：瀑布流 + 无限滚动 + LQIP） -->
+    <div v-loading="loading && !list.length" class="record-grid" :style="{ '--masonry-cols': columns }">
       <div v-for="r in list" :key="r.id" class="record-card" @click="$router.push(`/records/${r.id}`)">
         <div class="card-img">
-          <el-image :src="r.imageUrl" fit="cover" lazy />
+          <img
+            class="card-photo"
+            :src="r.imageUrl"
+            :alt="r.title"
+            width="400"
+            height="250"
+            loading="lazy"
+            decoding="async"
+            :style="{ backgroundImage: `url(${lqip(r)})` }"
+            @load="onImgLoad(r, $event)"
+          />
           <div class="score-badge" :style="{ background: scoreBg(r.sunsetScore) }">{{ r.sunsetScore }}</div>
           <div v-if="r.featured" class="featured-tag">精选</div>
         </div>
@@ -90,16 +100,11 @@
 
     <el-empty v-if="!loading && !list.length" description="还没有天空记录，点右上角上传第一张吧" />
 
-    <div v-if="total > 0" class="pager">
-      <el-pagination
-        v-model:current-page="query.page"
-        :page-size="query.size"
-        :total="total"
-        layout="total, sizes, prev, pager, next"
-        :page-sizes="[12, 24, 48]"
-        @current-change="load"
-        @size-change="search"
-      />
+    <!-- T06：触底哨兵 + 加载状态（替代页码分页，避免拉全量） -->
+    <div ref="sentinel" class="scroll-sentinel">
+      <span v-if="loadingMore" class="sentinel-text">加载中…</span>
+      <span v-else-if="!hasMore && list.length" class="sentinel-text">已加载全部 {{ total }} 条</span>
+      <span v-else-if="list.length" class="sentinel-text">继续下滑加载更多</span>
     </div>
 
     <!-- 上传弹窗 -->
@@ -281,17 +286,28 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, computed, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search, UploadFilled, Aim, MapLocation, Star, Delete, Clock, Location } from '@element-plus/icons-vue'
 import { recordApi, analysisApi } from '@/api'
+import { fetchRecordsCursor } from '@/api/bff/records'
 import { readExif, normalizeExifDate } from '@/utils/exif'
+import { lqipUrl } from '@/utils/lqip'
 
 const router = useRouter()
 const loading = ref(false)
+const loadingMore = ref(false)
 const list = ref([])
 const total = ref(0)
+const hasMore = ref(false)
+const nextCursor = ref(null)
+const sentinel = ref(null)
+const columns = ref(3)
+let observer = null
+let resizeHandler = null
+// T06：路由往返不重复请求——记录上次加载的筛选签名
+let lastFilterKey = ''
 const cities = ref([])
 const uploadVisible = ref(false)
 const mapPickVisible = ref(false)
@@ -357,25 +373,64 @@ function calcScore() {
   return Math.round(Math.min(100, Math.max(0, s)))
 }
 
+/** 当前筛选条件（游标分页） */
+function filterParams() {
+  return {
+    size: query.size,
+    cityName: query.city || undefined,
+    weatherDesc: query.weatherDesc || undefined,
+    keyword: query.keyword || undefined,
+    minScore: scoreRange.value[0],
+    maxScore: scoreRange.value[1],
+    startDate: dateRange.value?.[0] || undefined,
+    endDate: dateRange.value?.[1] || undefined
+  }
+}
+
+/** 首次/筛选变更后加载（重置游标，不重复请求由 filterKey 保证） */
 async function load() {
+  const key = JSON.stringify(filterParams())
+  if (key === lastFilterKey && list.value.length) return // 路由往返：条件未变则不重复拉
+  lastFilterKey = key
   loading.value = true
   try {
-    const res = await recordApi.getRecords({
-      ...query,
-      minScore: scoreRange.value[0],
-      maxScore: scoreRange.value[1],
-      startDate: dateRange.value?.[0] || '',
-      endDate: dateRange.value?.[1] || ''
-    })
-    list.value = res.data.list
-    total.value = res.data.total
+    const res = await fetchRecordsCursor(filterParams())
+    list.value = res.list || []
+    nextCursor.value = res.nextCursor
+    hasMore.value = !!res.hasMore
+    total.value = res.total ?? list.value.length
+    // 城市列表从本页数据推断，不再拉全量 500 条
+    if (!cities.value.length) {
+      cities.value = [...new Set(list.value.map((i) => i.cityName).filter(Boolean))]
+    }
+    await nextTick()
+    observeSentinel()
   } finally {
     loading.value = false
   }
 }
 
+/** 触底加载下一页（游标增量，绝不拉全量） */
+async function loadMore() {
+  if (loadingMore.value || !hasMore.value || !nextCursor.value) return
+  loadingMore.value = true
+  try {
+    const res = await fetchRecordsCursor({ ...filterParams(), cursor: nextCursor.value })
+    // 去重合并（路由往返或快滑时防止重复 key）
+    const ids = new Set(list.value.map((r) => r.id))
+    const fresh = (res.list || []).filter((r) => !ids.has(r.id))
+    list.value = list.value.concat(fresh)
+    nextCursor.value = res.nextCursor
+    hasMore.value = !!res.hasMore
+  } finally {
+    loadingMore.value = false
+  }
+}
+
 function search() {
   query.page = 1
+  list.value = []
+  lastFilterKey = ''
   load()
 }
 
@@ -386,6 +441,30 @@ function reset() {
   scoreRange.value = [0, 100]
   dateRange.value = []
   search()
+}
+
+/** LQIP：用轻量缩略图做占位（400px 缩略图本身即低质预览） */
+function lqip(r) {
+  return r.imageUrl ? lqipUrl(r.imageUrl) : ''
+}
+function onImgLoad(r, e) {
+  e.target.style.backgroundImage = ''
+}
+
+/** 响应式列数：窄屏 2 列、中屏 3 列、宽屏 4 列 */
+function calcColumns() {
+  const w = window.innerWidth
+  columns.value = w < 768 ? 2 : w < 1280 ? 3 : 4
+}
+
+/** IntersectionObserver 触底自动加载；卸载必须 disconnect */
+function observeSentinel() {
+  if (observer) observer.disconnect()
+  if (!sentinel.value) return
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) loadMore()
+  }, { rootMargin: '200px' })
+  observer.observe(sentinel.value)
 }
 
 async function like(r) {
@@ -532,13 +611,17 @@ function finishAndNew() {
 }
 
 onMounted(async () => {
-  const res = await analysisApi.getSummary()
-  cities.value = [...new Set(res.data ? [] : [])]
-  const p = await recordApi.getRecords({ page: 1, size: 1 })
-  void p
-  const all = await recordApi.getRecords({ page: 1, size: 500 })
-  cities.value = [...new Set(all.data.list.map((i) => i.cityName))]
-  load()
+  calcColumns()
+  resizeHandler = () => calcColumns()
+  window.addEventListener('resize', resizeHandler, { passive: true })
+  void analysisApi.getSummary().catch(() => {})
+  await load()
+})
+
+onUnmounted(() => {
+  // T06：组件卸载必须 disconnect，路由往返不重复请求
+  if (observer) { observer.disconnect(); observer = null }
+  if (resizeHandler) { window.removeEventListener('resize', resizeHandler); resizeHandler = null }
 })
 </script>
 
@@ -570,7 +653,7 @@ onMounted(async () => {
 
 .record-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(var(--masonry-cols, 3), minmax(0, 1fr));
   gap: 16px;
   min-height: 200px;
 }
@@ -591,14 +674,30 @@ onMounted(async () => {
 
 .card-img {
   position: relative;
-  height: 168px;
   background: #e5e7eb;
 
-  .el-image {
+  /* T06：img 固定宽高比减少 CLS；LQIP 缩略图作背景占位 */
+  .card-photo {
     width: 100%;
-    height: 100%;
+    height: auto;
+    aspect-ratio: 400 / 250;
+    object-fit: cover;
     display: block;
+    background-size: cover;
+    background-position: center;
+    filter: blur(0);
+    transition: filter .2s;
   }
+}
+
+.scroll-sentinel {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 48px;
+  margin-top: 12px;
+  color: var(--sk-text-secondary, #94a3b8);
+  font-size: 13px;
 }
 
 .score-badge {

@@ -56,4 +56,31 @@ public interface SkyRecordMapper extends BaseMapper<SkyRecord> {
                                          @Param("keyword") String keyword,
                                          @Param("startDate") String startDate,
                                          @Param("endDate") String endDate);
+
+    /**
+     * T06 游标分页（keyset pagination）。
+     * 条件：(created_at, id) &lt; (cursorCreatedAt, cursorId)，按 (created_at DESC, id DESC) 排序。
+     * 相比 OFFSET 分页，深翻页不会随页码增大而变慢；返回 size+1 条用于判断 hasMore。
+     */
+    List<SkyRecord> selectByCursor(@Param("userId") Long userId,
+                                   @Param("cityName") String cityName,
+                                   @Param("weatherDesc") String weatherDesc,
+                                   @Param("minScore") Double minScore,
+                                   @Param("maxScore") Double maxScore,
+                                   @Param("keyword") String keyword,
+                                   @Param("startDate") String startDate,
+                                   @Param("endDate") String endDate,
+                                   @Param("cursorCreatedAt") java.time.LocalDateTime cursorCreatedAt,
+                                   @Param("cursorId") Long cursorId,
+                                   @Param("limit") Integer limit);
+
+    /** T06：与游标分页同条件的总数（首页统计一次） */
+    Long countByFilter(@Param("userId") Long userId,
+                       @Param("cityName") String cityName,
+                       @Param("weatherDesc") String weatherDesc,
+                       @Param("minScore") Double minScore,
+                       @Param("maxScore") Double maxScore,
+                       @Param("keyword") String keyword,
+                       @Param("startDate") String startDate,
+                       @Param("endDate") String endDate);
 }

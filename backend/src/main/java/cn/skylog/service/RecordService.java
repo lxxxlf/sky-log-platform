@@ -10,6 +10,7 @@ import cn.skylog.mapper.SkyRecordMapper;
 import cn.skylog.mapper.SkyTagMapper;
 import cn.skylog.util.SunsetScoreCalculator;
 import cn.skylog.vo.PageResult;
+import cn.skylog.vo.CursorPageVO;
 import cn.skylog.vo.WeatherVO;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -55,6 +56,64 @@ public class RecordService {
                 q.getKeyword(), startDate, endDate);
         fillTags(result.getRecords());
         return PageResult.of(result);
+    }
+
+    // ---------------- T06 游标分页 ----------------
+
+    /**
+     * 游标分页：返回 size 条 + 判断 hasMore（多查一条）。
+     * cursor 为 base64("epochMilli|id")，null/非法视为首页。
+     */
+    public CursorPageVO<SkyRecord> cursorPage(RecordQuery q, Long userId, String cursor) {
+        LocalDateTime cursorTime = null;
+        Long cursorId = null;
+        if (!isBlank(cursor)) {
+            try {
+                String raw = new String(java.util.Base64.getUrlDecoder().decode(cursor),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                String[] parts = raw.split("\\|");
+                if (parts.length == 2) {
+                    // 用 ISO 本地时间字符串保留微秒精度（epochMilli 会截断纳秒，导致同毫秒记录丢失）
+                    cursorTime = java.time.LocalDateTime.parse(parts[0]);
+                    cursorId = Long.parseLong(parts[1]);
+                }
+            } catch (Exception e) {
+                log.warn("非法游标，按首页处理: {}", cursor);
+            }
+        }
+        int size = q.getSize() == null ? 12 : Math.min(q.getSize(), 100);
+        String startDate = isBlank(q.getStartDate()) ? null : q.getStartDate();
+        String endDate = isBlank(q.getEndDate()) ? null : q.getEndDate() + " 23:59:59";
+
+        // 多取一条判断 hasMore
+        List<SkyRecord> all = recordMapper.selectByCursor(userId,
+                q.getCityName(), q.getWeatherDesc(), q.getMinScore(), q.getMaxScore(),
+                q.getKeyword(), startDate, endDate, cursorTime, cursorId, size + 1);
+        boolean hasMore = all.size() > size;
+        List<SkyRecord> page = hasMore ? all.subList(0, size) : all;
+        fillTags(page);
+
+        CursorPageVO<SkyRecord> vo = new CursorPageVO<>();
+        vo.setList(page);
+        vo.setHasMore(hasMore);
+        // 仅首页统计总数，避免每次翻页都 COUNT
+        if (cursorTime == null && cursorId == null) {
+            Long total = recordMapper.countByFilter(userId,
+                    q.getCityName(), q.getWeatherDesc(), q.getMinScore(), q.getMaxScore(),
+                    q.getKeyword(), startDate, endDate);
+            vo.setTotal(total == null ? 0 : total);
+        }
+        if (hasMore && !page.isEmpty()) {
+            SkyRecord last = page.get(page.size() - 1);
+            if (last.getCreatedAt() != null) {
+                // 保留微秒精度的 ISO 字符串，避免 epochMilli 截断造成同毫秒记录被跳过
+                String raw = last.getCreatedAt().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                        + "|" + last.getId();
+                vo.setNextCursor(java.util.Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            }
+        }
+        return vo;
     }
 
     private boolean isBlank(String s) {

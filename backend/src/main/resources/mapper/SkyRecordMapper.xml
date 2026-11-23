@@ -71,6 +71,54 @@
         ORDER BY shoot_time DESC
     </select>
 
+    <!-- ============ T06 游标分页：(created_at, id) < (?, ?) ============ -->
+    <select id="selectByCursor" resultMap="BaseResultMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM sky_record
+        <where>
+            deleted = 0
+            <if test="userId != null">AND user_id = #{userId}</if>
+            <if test="cityName != null and cityName != ''">AND city_name = #{cityName}</if>
+            <if test="weatherDesc != null and weatherDesc != ''">AND weather_desc = #{weatherDesc}</if>
+            <if test="startDate != null and startDate.length() > 0">AND shoot_time &gt;= #{startDate}</if>
+            <if test="endDate != null and endDate.length() > 0">AND shoot_time &lt;= #{endDate}</if>
+            <if test="minScore != null">AND sunset_score &gt;= #{minScore}</if>
+            <if test="maxScore != null">AND sunset_score &lt;= #{maxScore}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (title LIKE CONCAT('%', #{keyword}, '%')
+                     OR description LIKE CONCAT('%', #{keyword}, '%')
+                     OR city_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <!-- 游标条件：首页 cursorCreatedAt/cursorId 为 null，不过滤 -->
+            <if test="cursorCreatedAt != null and cursorId != null">
+                AND (created_at &lt; #{cursorCreatedAt}
+                     OR (created_at = #{cursorCreatedAt} AND id &lt; #{cursorId}))
+            </if>
+        </where>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- T06：游标分页总数（仅首页统计一次） -->
+    <select id="countByFilter" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM sky_record
+        <where>
+            deleted = 0
+            <if test="userId != null">AND user_id = #{userId}</if>
+            <if test="cityName != null and cityName != ''">AND city_name = #{cityName}</if>
+            <if test="weatherDesc != null and weatherDesc != ''">AND weather_desc = #{weatherDesc}</if>
+            <if test="startDate != null and startDate.length() > 0">AND shoot_time &gt;= #{startDate}</if>
+            <if test="endDate != null and endDate.length() > 0">AND shoot_time &lt;= #{endDate}</if>
+            <if test="minScore != null">AND sunset_score &gt;= #{minScore}</if>
+            <if test="maxScore != null">AND sunset_score &lt;= #{maxScore}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (title LIKE CONCAT('%', #{keyword}, '%')
+                     OR description LIKE CONCAT('%', #{keyword}, '%')
+                     OR city_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+
     <!-- ============ 概览统计 ============ -->
     <select id="selectSummary" resultType="java.util.Map">
         SELECT

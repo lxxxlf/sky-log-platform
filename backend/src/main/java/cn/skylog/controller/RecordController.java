@@ -56,6 +56,16 @@ public class RecordController {
         return Result.success(recordService.page(query, userId));
     }
 
+    @Operation(summary = "游标分页查询（瀑布流无限滚动，T06）")
+    @GetMapping("/cursor")
+    public Result<cn.skylog.vo.CursorPageVO<SkyRecord>> cursor(
+            @RequestHeader(value = "Authorization", required = false) String header,
+            RecordQuery query,
+            @RequestParam(value = "cursor", required = false) String cursor) {
+        Long userId = jwtUtil.requireUserId(header);
+        return Result.success(recordService.cursorPage(query, userId, cursor));
+    }
+
     @Operation(summary = "记录详情")
     @GetMapping("/{id}")
     public Result<SkyRecord> detail(@PathVariable Long id,
