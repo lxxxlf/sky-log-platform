@@ -49,8 +49,9 @@ npm run build && npm start
 
 因此 `frontend/src/api/bff/` 下的新客户端**目前只接了上述 4 条路径**；登录仍走原有页面与 Spring Boot，BFF 的 `/api/auth/login` 供后续任务（T06/T09）接入时使用。这条边界是刻意的：劫持登录会改变现有演示账号体系（`demo/demo123` vs BFF 的 `demo/demo1234`），违反"不改动现有页面业务逻辑"的约束。
 
-## 已知限制（T02+ 处理）
+## 已知限制
 
-- 用户表是内存常量，`// TODO(T02): 替换为数据库用户表`。
-- 规则引擎为可运行占位，T09 补全六因子模型。
-- 无数据库：健康检查 `db: "degraded"` 是预期值。
+- 用户表是内存常量，`// TODO: 替换为数据库用户表`。为不破坏现有 18 个页面与演示账号体系（`demo/demo123`），T02 未改动鉴权链路；演示数据落库在 Spring Boot 侧的 H2 文件库完成。
+- 规则引擎为可运行占位，更完整的六因子模型留给后续任务。
+- BFF 自身无数据库：健康检查 `db: "degraded"` 是预期值（数据在主后端 H2 中）。
+- T02 数据脚本见 `scripts/`，产物在 `seed/weather-2025.json` 与 `backend/src/main/resources/seed/demo-records.json`，运行 `npm run seed:weather` / `seed:records` / `seed:images` 可再生成。

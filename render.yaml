@@ -1,6 +1,8 @@
 # Render Blueprint —— 免费版部署
 # 使用：Render 控制台 → New → Blueprint → 选择本仓库
+# 包含两个服务：Spring Boot 主后端 + Node BFF（收口第三方 Key）
 services:
+  # ========== 1. Spring Boot 主后端（业务 / 数据库 / 上传）==========
   - type: web
     name: sky-log-backend
     runtime: docker
@@ -11,17 +13,48 @@ services:
     envVars:
       - key: JAVA_TOOL_OPTIONS
         value: -Xmx512m
-      # 演示数据开关：true = 库为空时自动造 168 条记录 / 10 个拍摄点 / 8 篇文章
-      # （注意：Render 免费版文件系统不持久，重启后 H2 会重置，靠这个变量重新造数）
+      # 演示数据开关：库为空时 DataSeeder 读取 seed/demo-records.json（真实气象）灌入 300 条
+      # Render 免费版文件系统不持久，重启后 H2 会重置，靠这个变量重新造数
       - key: SKY_DEMO
         value: "true"
       # JWT 签名密钥：交给 Render 自动生成，不要提交真实值
       - key: SK_JWT_SECRET
         generateValue: true
       # —— 以下敏感项在 Render Dashboard 手动填，不要提交真实值 ——
-      # 变量名必须与 application.yml 的 ${DEEPSEEK_API_KEY} 一致，改名前先改代码
+      # 变量名必须与 application.yml 的 ${DEEPSEEK_API_KEY} 一致
       - key: DEEPSEEK_API_KEY
         sync: false
-      # 气象接口源，一般不用改；换备用源时在这里覆盖
       - key: WEATHER_API_BASE
         value: https://archive-api.open-meteo.com/v1/archive
+
+  # ========== 2. Node BFF（第三方 Key 唯一入口）==========
+  # 前端 Vite 把这 4 条路径代理到这里：/api/health、/api/config/public、
+  # /api/ai/sunset-forecast、/api/map/geocode；其余 /api 仍走主后端。
+  - type: web
+    name: sky-log-bff
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8787"
+      # ALLOWED_ORIGINS 填 GitHub Pages 域名（逗号分隔，不要写 *）
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # 鉴权密钥交给 Render 自动生成；留空服务会随机生成并告警
+      - key: AUTH_SECRET
+        generateValue: true
+      # AI 增强开关：false 时全站走规则引擎；留空默认 true
+      - key: AI_ENABLED
+        value: "true"
+      - key: AI_DAILY_BUDGET
+        value: "200"
+      # —— 敏感项在 Render Dashboard 手动填 ——
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: AMAP_WEB_KEY
+        sync: false

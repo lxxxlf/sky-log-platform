@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "comment": "可选方案：若把前端从 GitHub Pages 迁到 Vercel，用 rewrite 让 /api 与页面同域，Cookie 天然可用，无需处理跨站 SameSite。当前默认部署仍是 GitHub Pages + 跨域到 Render，此文件仅备用。",
+  "buildCommand": "cd frontend && npm run build",
+  "outputDirectory": "frontend/dist",
+  "framework": "vite",
+  "rewrites": [
+    { "source": "/api/health", "destination": "https://sky-log-bff.onrender.com/api/health" },
+    { "source": "/api/config/public", "destination": "https://sky-log-bff.onrender.com/api/config/public" },
+    { "source": "/api/ai/sunset-forecast", "destination": "https://sky-log-bff.onrender.com/api/ai/sunset-forecast" },
+    { "source": "/api/map/geocode", "destination": "https://sky-log-bff.onrender.com/api/map/geocode" },
+    { "source": "/api/:path*", "destination": "https://sky-log-backend.onrender.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://sky-log-backend.onrender.com/uploads/:path*" }
+  ]
+}

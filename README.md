@@ -1,220 +1,128 @@
-# 天空状态记录与可视化平台
+# 天空观测台 Sky Log
 
-> 把拍下来的天空，和那一刻的天气数据绑在一起。
+> 面向摄影与天文爱好者的天空影像记录平台——记录每一次抬头，预测下一场晚霞。把拍下来的天空，和那一刻的天气数据绑在一起。
 
-一个面向天空摄影爱好者的记录与统计平台。上传晚霞、云层照片时，系统会自动回填该时刻的
-温度、湿度、各层云量、风速、能见度等气象数据，并用自研的「晚霞出片指数」规则引擎打分，
-长期积累后形成云量趋势、阴晴占比、月度热力矩阵等可视化分析。
+**课程设计项目 · Vue 3 + Spring Boot + Node BFF 全栈**
 
-**课程设计项目 · Vue 3 + Spring Boot 全栈**
+[功能](#功能) · [技术栈](#技术栈) · [系统架构](#系统架构) · [晚霞出片指数](#晚霞出片指数项目核心算法) · [本地运行](#本地运行) · [线上部署](#线上部署) · [演示物料](#演示物料) · [数据来源](#数据来源)
 
----
-
-## 目录
-
-- [核心特性](#核心特性)
-- [技术栈](#技术栈)
-- [系统架构](#系统架构)
-- [晚霞出片指数](#晚霞出片指数-项目核心算法)
-- [功能模块](#功能模块)
-- [本地运行](#本地运行)
-- [线上部署](#线上部署)
-- [API Key 申请](#api-key-申请)
-- [项目结构](#项目结构)
-- [常见问题](#常见问题)
+> 在线地址、演示账号由部署者在 [docs/DEPLOY.md](docs/DEPLOY.md) 配置后填入；本地默认演示账号 `admin / admin123`、`demo / demo123`。
 
 ---
 
-## 核心特性
+## 功能
 
-| 特性 | 说明 |
-|---|---|
-| **气象自动绑定** | 照片上传后，按拍摄时刻 + 经纬度自动回填 Open-Meteo 历史气象，无需手工填 |
-| **出片指数规则引擎** | 云结构 45% + 降水 25% + 风速 15% + 能见度 15% 加权打分，四档评级+ 拍摄建议 |
-| **双引擎 AI 助手** | DeepSeek 大模型 + 本地规则引擎双保险，断网或Key 失效时自动降级，答辩不翻车 |
-| **晚霞概率预测** | 调用7 天预报，逐日计算出片概率并标出最佳拍摄日 |
-| **三维定位方式** | 浏览器自动定位 / 高德地图点选 / 城市名搜索，均存储经纬度 + 城市名 |
-| **11 张数据表** | 气象字段独立成列（非 JSON ），可直接 SQL 聚合做图表 |
+- **天空相册**：上传即解析 EXIF（零依赖手写解析器），自动回填拍摄时间、机型与气象快照；多条件筛选 + 卡片瀑布流
+- **打卡热力图**：GitHub 风格贡献图，一眼看出观测习惯
+- **数据分析**：云量趋势、阴晴占比、月度热力矩阵、相关性分析（Pearson）、最佳拍摄日，全部由 SQL 聚合真实气象字段
+- **晚霞预测**：7 天预报逐日计算出片概率；六因子规则引擎可溯源，AI 只负责把因子翻译成人话
+- **双引擎 AI 助手**：DeepSeek 大模型 + 本地规则引擎，5 秒超时自动降级，断网或 Key 失效也能用
+- **年度报告**：年度统计 + 故事化卡片 + 标签云 + 可下载分享卡片
+- **三维定位**：浏览器自动定位 / 高德地图点选 / 城市名搜索
+- **天空广场**：公开流（最新 / 最热 / 指数）+ 点赞
+- **知识库**：8 篇原创云与摄影科普
+- **密钥收口**：DeepSeek / 高德 Web 服务 Key 只在 Node BFF 进程内，前端产物无密钥
 
 ---
 
 ## 技术栈
 
-**前端**
+| 层 | 选型 | 为什么 |
+|---|---|---|
+| 前端 | Vue 3 + Vite 5 | 组合式 API 上手快，冷启动秒级；不用 Webpack 是因为改一行代码无需等待打包 |
+| UI | Element Plus 2.8 | 后台类页面组件齐全，省去自研表单/表格；图标按需注册控制体积 |
+| 图表 | ECharts 5 | 热力矩阵、回归线开箱即用；按需引入只注册用到的图表类型 |
+| 状态/路由 | Pinia + Vue Router 4 | 官方组合，hash 路由适配 GitHub Pages 子路径 |
+| 主后端 | Spring Boot 3.3.5 + Java 17 | 课程指定范围，Controller→Service→Mapper 分层清晰，便于讲清业务逻辑 |
+| ORM | MyBatis-Plus 3.5.9 | 分页与动态 SQL 成熟；SQL 可视化便于答辩展示聚合逻辑 |
+| BFF | Node 20 + Fastify 5 + TypeScript strict | 把第三方 Key 收口到服务端单一进程，前端零密钥；SSE 流式原生支持 |
+| 数据库 | H2 文件库（默认）/ MySQL | H2 免安装，clone 即跑；`application.yml` 注释里备好 MySQL 切换项 |
+| 鉴权 | JWT（HS256）+ BCrypt / HMAC Cookie | 主后端 JWT；BFF 用 HttpOnly Cookie，双链路互不干扰 |
+| 部署 | GitHub Pages + Render | 全免费额度； Pages 托管静态，Render 跑两个容器（主后端 + BFF） |
 
-- Vue 3（组合式 API）+ Vite 5
-- Element Plus 2.8（组件库）+ SCSS
-- Pinia（状态管理）+ Vue Router 4（路由 + 鉴权守卫）
-- ECharts 5（趋势图 / 环形图 / 热力矩阵 / 散点回归）
-- Axios（统一拦截器 + Token 注入）
-
-**后端**
-
-- Spring Boot 3.3.5 + Java 17
-- MyBatis-Plus 3.5.9（分页、动态 SQL、自动填充）
-- JWT（jjwt 0.12.6，HS256）+ BCrypt 密码加密
-- Knife4j 4.5.0（在线接口文档）
-- H2 文件数据库（默认，免安装）/ MySQL（配置切换）
-
-**外部服务（全部免费）**
-
-- **Open-Meteo** — 历史气象 + 7 天预报 + 城市地理编码，**无需 API Key**
-- **DeepSeek** — AI 问答与文案生成（可选，不配置则降级）
-- **高德地图 JS API 2.0** — 拍摄地点标点（可选，未配置则用城市选择器）
-
-**前端包体积控制**
-
-GitHub Pages 是纯静态托管，首屏 JS 体积直接决定加载体验，因此做了两处优化：
-
-| 措施 | 说明 |
-| --- | --- |
-| ECharts 按需引入 | 通过 `echarts/core` 只注册用到的图表类型与组件，未用到的（关系图、桑基图、地图）被 tree-shaking 剔除 |
-| 图标按需注册 | 图标包有几百个组件，项目实际只用 26 个，改为显式清单注册 |
-| `manualChunks` 分包 | vue / echarts / element 各自独立成 chunk，并行下载且长期缓存，业务代码改动不会让重型依赖整个失效 |
-
-优化前后（`vite build` 实测）：
-
-| chunk | 优化前 | 优化后 | 变化 |
-| --- | --- | --- | --- |
-| echarts | 1035 KB（gzip 343 KB） | 647 KB（gzip 216 KB） | ↓ 37% |
-| element-plus | 1089 KB（gzip 342 KB） | 948 KB（gzip 305 KB） | ↓ 13% |
-
-> Element Plus 的**组件**仍为全量注册：项目实际用到 40 种组件，几乎覆盖库的常用部分，改按需引入要逐页改造模板，风险大于省下的体积。
+外部服务：**Open-Meteo**（历史气象 + 预报，无需 Key）、**DeepSeek**（可选，AI 增强）、**高德地图 JS API 2.0**（可选，地图标点）。
 
 ---
 
 ## 系统架构
 
-```
-┌─────────────────────────────────────────────────────┐
-│  Vue 3 前端（GitHub Pages）                │
-│  18 个页面 · ECharts 可视化 · 双模式 API 层│
-└──────────────────┬──────────────────────────┘
-                   │ HTTPS / JSON
-┌──────────────────▼──────────────────────────┐
-│  Spring Boot 后端（Render）                   │
-│  Controller → Service → Mapper                │
-│  ├─ 晚霞出片指数规则引擎                      │
-│  ├─ AI 双引擎（DeepSeek / 规则降级）             │
-│  └─ 气象服务（Open-Meteo + 10分钟缓存）          │
-└──────────────────┬──────────────────────────┘
-                   │ JDBC
-┌──────────────────▼──────────────────────────┐
-│  数据库（H2 文件库 / MySQL）                │
-│  用户 · 拍摄点 · 天空记录 · 标签 · 点赞 · 收藏 │
-│  知识库 · 通知 · 日志 · 配置                    │
-└─────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+  B[浏览器 Vue3 SPA] -->|/api/health,/config/public,/ai/*,/map/geocode| F[Node BFF Fastify:8787]
+  B -->|/api/auth,/records,/analysis,/uploads| S[Spring Boot:8080]
+  F -->|Key 仅进程内| D[DeepSeek]
+  F -->|Web 服务 Key| A[高德逆地理]
+  S --> DB[(H2 文件库)]
+  S --> O[Open-Meteo 无需 Key]
+  S --> U[(/uploads 图片)]
 ```
 
-**数据流（以「上传一张晚霞照片」为例）**
+**数据流（上传一张晚霞）**
 
-1. 前端选图 → **自动解析照片 EXIF** 取拍摄时间与器材（读不到则手填）→ 三选一确定位置
-2. 携带经纬度 + 拍摄时间 POST multipart 到后端
-3. 后端调 Open-Meteo 归档接口，取**最接近拍摄时刻的那一小时**气象数据
-4. 规则引擎按云结构 / 降水 / 风速 / 能见度算出 0~100 的出片指数与拍摄建议
-5. 气象字段独立写入列，连同指数一并入库，前端立即可看图表
+1. 前端解析 EXIF 取拍摄时间与器材（读不到则手填）→ 选位置 → POST multipart
+2. 后端按拍摄时刻 + 经纬度调 Open-Meteo 归档接口，取最接近那一小时的气象
+3. 规则引擎按云结构 45% + 降水 25% + 风速 15% + 能见度 15% 算 0~100 出片指数
+4. 气象字段独立写入列，连同指数入库，前端立即可见图表
 
-> **关于 EXIF**：项目手写了零依赖的 EXIF 解析器（`frontend/src/utils/exif.js`），
-> 手工遍历 JPEG 的 APP1 段与 TIFF IFD 结构，读取 `DateTimeOriginal` 与机型。
-> 没有引入第三方库，一是课程项目需要保持依赖精简，二是这部分原理
-> 并不复杂，自己实现也便于答辩时讲清楚。解析失败会静默降级为空并提示
-> 手动填写，绝不会阻断上传流程。
+**BFF 的密钥边界**：前端产物 grep `sk-`、`AMAP_WEB_KEY`、`api.deepseek.com` 均无结果。详见 [server/README.md](server/README.md)。
 
 ---
 
 ## 晚霞出片指数（项目核心算法）
 
-纯后端计算的规则引擎，不依赖大模型，**离线可用、结果可复现**。
+纯后端规则引擎，离线可用、结果可复现（实现见 `backend/src/main/java/cn/skylog/util/SunsetScoreCalculator.java`）。
 
 | 维度 | 权重 | 计分逻辑 |
 |---|---|---|
-| **云结构** | 45% | 中云 +0.28、高云 +0.17、低云 −0.18（低云太厚会挡住霞光） |
-| **降水量** | 25% | 无雨满分，降水越多分越低（雨水会散射掉橙色波段） |
-| **风速** | 15% | 0~15 km/h 理想区间，过大云层散乱、过静缺乏动感 |
-| **能见度** | 15% | 20 km 以上满分，能见度差则霞光被削弱 |
+| 云结构 | 45% | 中云 +0.28、高云 +0.17、低云 −0.18（低云太厚挡霞光） |
+| 降水量 | 25% | 无雨满分，降水越多分越低 |
+| 风速 | 15% | 0~15 km/h 理想，过大云层散乱 |
+| 能见度 | 15% | 20 km 以上满分 |
 
-**评级**：≥80 极佳 / ≥60 良好 / ≥40 一般 / <40 较差，每档附带具体拍摄建议。
+**评级**：≥80 极佳 / ≥60 良好 / ≥40 一般 / <40 较差。
 
 实测样例：
 
-| 云低/中/高 | 降水 | 风速 | 能见度 | 得分 | 评级 | 建议 |
-|---|---|---|---|---|---|---|
-| 5 / 55 / 45 | 0 | 6 | 24 km | **86** | 极佳 | 中高层云配合极佳，日落前 40 分钟到位 |
-| 10 / 40 / 30 | 0 | 8 | 20 km | **74** | 良好 | 云结构不错，日落时会有明显染色 |
-| 90 / 5 / 0 | 8 | 35 | 3 km | **2** | 较差 | 有降水，不建议拍摄 |
-
----
-
-## 功能模块
-
-### 观测记录
-
-- **天空相册** — 多条件筛选（城市 / 天气 / 指数区间 / 日期 / 关键词）+ 卡片瀑布流
-- **四步上传向导** — 选照片 → 拍摄信息 → 气象绑定 → 完成，自动回填气象并展示指数
-- **记录详情** — 大图 + 云量分项条 + 指数进度条 + 气象快照 + AI 生成文案
-- **时间轴相册** — 按年月折叠，回顾一整年的拍摄轨迹
-- **天空打卡热力图** — GitHub 贡献图风格，4 档色阶呈现拍摄连续性
-
-### 数据分析
-
-- **云量趋势** — 日 / 周 / 月三粒度双轴折线 + 分月柱状
-- **阴晴占比** — 天气环形图 + 平均指数对比 + 时段分布
-- **月度热力矩阵** — 3 种指标（拍摄数 / 平均云量 / 平均指数）切换
-- **相关性分析** — 散点图 + 回归线 + Pearson 相关系数实时计算
-- **最佳拍摄日** — 按指数排序 Top N
-
-### 发现与分享
-
-- **天空广场** — 公开流（最新 / 最热 / 出片指数）+ 点赞
-- **年度天空报告** — 年度统计 + 故事化卡片 + 标签云 + AI 年度点评
-- **分享卡片生成** — Canvas 生成简约 / 电影感 / 日历风三套模板，导出 PNG
-
-### 智能与知识
-
-- **AI 出片建议助手** — 7 天晚霞预测 + 对话式问答
-- **天空知识库** — 8 篇原创科普（云层分类 / 晚霞成因 / 拍摄参数 / 后期调色等）
-
-### 个人中心
-
-- 资料 / 安全 / 统计 / 收藏 / 操作日志五个 Tab
-- **我的拍摄点** — 拍摄点管理，含记录数与平均指数
+| 云低/中/高 | 降水 | 风速 | 能见度 | 得分 | 评级 |
+|---|---|---|---|---|---|
+| 5 / 55 / 45 | 0 | 6 | 24 km | 86 | 极佳 |
+| 10 / 40 / 30 | 0 | 8 | 20 km | 74 | 良好 |
+| 90 / 5 / 0 | 8 | 35 | 3 km | 2 | 较差 |
 
 ---
 
 ## 本地运行
 
-> 💡 **用 IntelliJ IDEA 的话**：项目已内置 `.run/` 运行配置，导入项目后右上角直接有「后端 Spring Boot」和「前端 Vite Dev」两个启动按钮。
-> 详细的 IDEA 导入、Lombok 设置、常见问题排查见 **[docs/IDEA 导入与运行指南.md](docs/IDEA%20导入与运行指南.md)**。
-> 不想开 IDEA 的话，直接双击项目根目录的 `start.bat` 也能一键起前后端。
+> IDEA 用户：项目内置 `.run/` 运行配置，导入后右上角直接有「后端 Spring Boot」和「前端 Vite Dev」。详见 [docs/IDEA 导入与运行指南.md](docs/IDEA%20导入与运行指南.md)。不想开 IDEA 就双击根目录 `start.bat`。
 
 ### 环境要求
 
-- JDK 17+
-- Node.js 20+
-- Maven 3.9+
+- JDK 17+（后端）、Maven 3.9+（或 IDEA 自带）
+- Node.js 20+（前端与 BFF）
 
-### 1. 启动后端
+### 1. 启动主后端
 
 ```bash
 cd backend
-mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dsky.demo=true"
+mvn spring-boot:run
 ```
 
-启动后：
-
-- 接口地址：<http://127.0.0.1:8080>
+- 接口：<http://127.0.0.1:8080>
 - 接口文档：<http://127.0.0.1:8080/doc.html>
-- 演示账号：`admin` / `admin123`、`demo` / `demo123`
+- 首次启动会自动建表并灌入 **300 条真实气象演示记录**（来自 `seed/demo-records.json`）、10 个拍摄点、8 篇文章
+- 关闭演示数据：`mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dsky.demo=false"`
+- 重置演示数据：`cd server && npm run seed:reset` 后重启后端
 
-> 首次启动会自动建表并生成 168 条近一年的演示记录、10 个拍摄点、8 篇知识库文章。
-> 想清空重来：删除 `backend/data/` 目录后重启。
-> 不想造数据：加参数 `-Dsky.demo=false`（Render 等平台设环境变量 `SKY_DEMO=false` 等效）。
->
-> H2 控制台默认**关闭**——公网部署时 `/h2-console` 能直接执行 SQL，有被清库风险。
-> 本地想查库时加 `-Dspring.h2.console.enabled=true`，访问 <http://127.0.0.1:8080/h2-console>
->（JDBC URL 填 `jdbc:h2:file:./data/skylog`，用户名 `sa`，密码空）。
+### 2. 启动 BFF（可选，用于 AI 与地图增强）
 
-### 2. 启动前端
+```bash
+cd server
+npm install
+cp .env.example .env.local   # 按需填 Key；留空则 AI/地图自动降级
+npm run dev                  # http://127.0.0.1:8787
+```
+
+### 3. 启动前端
 
 ```bash
 cd frontend
@@ -222,26 +130,13 @@ npm install
 npm run dev
 ```
 
-访问 <http://127.0.0.1:5173>
+访问 <http://127.0.0.1:5173>。默认 Mock 模式，无需后端即可浏览；接真实后端把 `.env.local` 的 `VITE_USE_MOCK` 改成 `false`。Vite 已配代理：`/api` 与 `/uploads` 转 8080，4 条 BFF 路径精确转 8787。
 
-### 3. 前后端联调（不用 Mock）
+### 演示数据怎么来的（T02）
 
-默认是**Mock 模式**，不启动后端也能浏览全部页面。接真实后端：
-
-```bash
-cd frontend
-cp .env.example .env.local
-# 把 .env.local 里的 VITE_USE_MOCK 改成 false
-npm run dev
-```
-
-Vite 已配好代理，`/api` 与 `/uploads` 会自动转发到后端，
-目标地址取自 `.env.local` 的 `VITE_PROXY_TARGET`（默认 `http://127.0.0.1:8080`，与后端默认端口一致）。
-后端换了端口，**只需改 `.env.local` 这一处并重启前端**，无需动 `vite.config.js`。
-
-### 4. 切换到 MySQL（可选）
-
-`application.yml` 里已备好注释配置，把 H2 四项换成 MySQL，并执行 `db/schema.sql` 即可。
+- `server/seed/weather-2025.json`：Open-Meteo 北京 2025-01 ~ 2026-11 共 684 天真实历史气象
+- `server/scripts/seed.mjs`：确定性生成 300 条记录，**气象字段全部查表、零随机**，可反查
+- `frontend/public/demo/*.webp`：24 张程序化天空封面（非实拍，见 [docs/credits.md](docs/credits.md)）
 
 ---
 
@@ -252,24 +147,39 @@ Vite 已配好代理，`/api` 与 `/uploads` 会自动转发到后端，
 | 部分 | 平台 | 说明 |
 |---|---|---|
 | 前端 | GitHub Pages | 推 `main` 后 Actions 自动构建部署 |
-| 后端 | Render 免费版 | 用仓库里的 `render.yaml` 一键 Blueprint 部署 |
-| 数据库 | H2 / Neon / MySQL | 演示用 H2 即可，无需额外服务 |
+| 主后端 + BFF | Render 免费版 | `render.yaml` Blueprint 一键创建两个服务 |
+| 数据库 | H2 文件库 | 演示免安装；生产可切 PostgreSQL/MySQL |
 
-> Render 免费版有15 分钟休眠机制，答辩演示前建议先访问一次「热身」。
+> Render 免费版有 15 分钟休眠，答辩演示前先访问 `/api/health` 热身。
 
 ---
 
-## API Key 申请
+## 演示物料
 
-气象数据用 Open-Meteo，**完全免费且无需 Key**。只有下面两个是可选的：
+以下三张为**由真实演示数据渲染的概览图**（非浏览器截图），用于快速了解数据规模与分布：
 
-| Key | 平台 | 链接 | 不配置的后果 |
-|---|---|---|---|
-| 高德 JS Key + securityJsCode | 高德开放平台 | <https://console.amap.com/dev/key/app> | 地图降级为城市选择器 |
-| DeepSeek API Key | DeepSeek 平台 | <https://platform.deepseek.com/api_keys> | AI 降级为本地规则引擎 |
+| 数据概览 | 出片指数分布 | 年度报告 |
+|---|---|---|
+| ![数据概览](docs/screenshots/home.png) | ![出片指数](docs/screenshots/forecast.png) | ![年度报告](docs/screenshots/report.png) |
 
-**安全提醒**：真实 Key **绝对不能提交到 GitHub**。仓库已配置 `.gitignore` 排除 `.env.local`；
-线上 Key 填在 GitHub Secrets 和 Render 环境变量里。
+真实界面截图与 GIF 需按 [docs/演示物料清单.md](docs/演示物料清单.md) 在部署后截取，不要用上图冒充实拍界面。
+
+| 物料 | 路径 | 说明 |
+|---|---|---|
+| 首页 / 预测 / 年度报告截图 | `docs/screenshots/` | 部署后用浏览器截取，见 [docs/演示物料清单.md](docs/演示物料清单.md) |
+| 上传 / 预测 / 报告 GIF | `docs/gifs/` | 清单里给出录制脚本与规格 |
+| 90 秒演示脚本 | [docs/演示物料清单.md](docs/演示物料清单.md) | 逐时间段话术 |
+| 架构图 | 本文 [系统架构](#系统架构) Mermaid | 可直接渲染 |
+| 素材来源 | [docs/credits.md](docs/credits.md) | 24 张图与气象数据出处 |
+
+---
+
+## 数据来源
+
+- 气象：[Open-Meteo](https://open-meteo.com/)（CC BY 4.0，无需 Key）
+- AI：[DeepSeek](https://www.deepseek.com/)（可选）
+- 地图：[高德开放平台](https://www.amap.com/)（可选）
+- 演示封面：本项目程序化生成，非实拍照片
 
 ---
 
@@ -277,69 +187,48 @@ Vite 已配好代理，`/api` 与 `/uploads` 会自动转发到后端，
 
 ```
 sky-log-platform/
-├── frontend/                 # Vue 3 前端
-│   ├── src/
-│   │   ├── api/             # API 出口（双模式）+ Axios 封装 + Mock 数据层
-│   │   ├── views/           # 18 个页面
-│   │   ├── layouts/         # 侧边栏布局
-│   │   ├── store/           # Pinia 用户状态
-│   │   ├── router/          # 路由 + 鉴权守卫
-│   │   ├── utils/           # EXIF 解析、ECharts 按需引入、图标注册、SVG 占位图
-│   └── vite.config.js       # 开发代理 + 分包配置
-│
-├── backend/                  # Spring Boot 后端
+├── frontend/                  # Vue 3 前端
+│   ├── src/api/               # 统一 API 出口 + Mock + BFF 客户端（密钥零接触）
+│   ├── src/views/             # 18 个页面
+│   ├── src/utils/             # EXIF 解析 / ECharts 按需 / 天空封面 / 图标注册
+│   ├── public/demo/           # 24 张 WebP 天空封面 + manifest.json（T02）
+│   └── vite.config.js         # 开发代理（BFF 4 路径 + 主后端通配）
+├── backend/                   # Spring Boot 主后端
 │   ├── src/main/java/cn/skylog/
-│   │   ├── controller/      # 7 个控制器
-│   │   ├── service/         # 业务层（含规则引擎调用、AI 双引擎）
-│   │   ├── mapper/          # MyBatis-Plus Mapper
-│   │   ├── entity/ vo/ dto/ # 数据模型
-│   │   ├── util/            # 晚霞出片指数规则引擎
-│   │   ├── config/          # 分页插件、CORS、RestClient
-│   │   ├── common/          # 统一响应、全局异常、JWT、SQL 取值兼容
-│   │   └── init/            # 演示数据生成器
-│   ├── src/main/resources/
-│   │   ├── application.yml  # 全部配置
-│   │   └── db/schema.sql    # 11 张表建表脚本
-│   └── Dockerfile           # 多阶段构建
-│
-├── docs/DEPLOY.md           # 部署指南
-├── .github/workflows/       # Pages 部署 + 镜像构建
-└── render.yaml              # Render Blueprint
+│   │   ├── controller/ service/ mapper/ entity/
+│   │   ├── util/              # 出片指数规则引擎、EXIF 兜底
+│   │   └── init/DataSeeder.java  # 读 seed/demo-records.json 灌真实气象数据
+│   └── src/main/resources/
+│       ├── db/schema.sql      # 11 张表
+│       └── seed/demo-records.json  # 300 条确定性演示记录（T02）
+├── server/                    # Node BFF（T01）
+│   ├── src/routes/ services/ plugins/
+│   ├── scripts/               # T02 数据生成脚本（fetch-weather / seed / optimize-demo / seed-reset）
+│   ├── seed/weather-2025.json # 684 天真实气象
+│   └── Dockerfile             # 独立部署
+├── docs/                      # 部署 / IDEA / 演示物料 / 素材来源 / 实验报告
+├── vercel.json                # 可选：同域代理方案
+├── render.yaml                # Render Blueprint（主后端 + BFF）
+├── start.bat / stop.bat       # 一键启停
+└── .run/                      # IDEA 运行配置
 ```
 
 ---
 
 ## 常见问题
 
-**Q：`npm run dev` 报 `SAFE_DELETE_BULK_REJECTED` 或 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`？**
+**Q：`npm run dev` 报 `SAFE_DELETE_BULK_REJECTED`？** 不要加 `--force`，Vite 清理依赖缓存会被安全策略拦截。删 `frontend/node_modules/.vite` 这一个目录即可。
 
-某些带文件删除保护的安全环境（如 AI 编程助手托管的环境）会拦截大批量删除，
-而 Vite 启动时恰好会清理 `node_modules/.vite/deps`（通常 50 余个文件），于是直接报错。
+**Q：端口 8080 被占用？** `mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dserver.port=8081"`，同时改 `frontend/.env.local` 的 `VITE_PROXY_TARGET`。
 
-解决：**不要给 Vite 加 `--force` 参数**。加了它会强制重新预构建依赖、
-必然触发这次删除；去掉即可正常启动（Vite 会复用现有缓存）。
-若缓存本身已损坏、确实需要重建，请手动删除 `frontend/node_modules/.vite`
-目录后再启动（**只删这一个目录**，不要动整个 `node_modules`）。
+**Q：图表是空的？** 检查 `VITE_USE_MOCK`，或确认后端 `data/` 已有演示数据（首次启动自动生成）。
 
-**Q：启动时报 `Port 8080 already in use`？**
-后端默认 8080，若被占用改端口：`mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Dserver.port=8081"`，
-同时改 `frontend/.env.local` 里的 `VITE_PROXY_TARGET`。
+**Q：上传照片气象绑定失败？** Open-Meteo 有频率限制，间隔几秒重试即可；拍摄距今超过 5 天走归档接口。
 
-**Q：图表全是空的？**
-检查是否在 Mock 模式（`VITE_USE_MOCK`）而页面已切真实接口；或登录后确认 `backend/data/` 下有演示数据。
-
-**Q：上传照片提示气象绑定失败？**
-Open-Meteo 有请求频率限制，间隔几秒重试即可（列表页有「重新获取气象」按钮）。拍摄时间距今超过 5 天才会走归档接口，误差在1 小时内。
-
-**Q：换MySQL 后 SQL 报错？**
-`value` / `count` / `year` / `month` / `date` 在部分数据库是保留字，项目里统一用了 `num` / `statYear` / `statMonth` / `statDate` / `statBucket` 作为别名。
+**Q：换 MySQL 后 SQL 报错？** `value/count/year/month/date` 在部分库是保留字，项目统一用了 `num/statYear/statMonth/statDate/statBucket` 别名。
 
 ---
 
 ## 项目说明
 
-本项目为课程设计作品，仅用于学习演示，不用于商业用途。上传图片版权归上传者所有。
-
-- 气象数据来源：[Open-Meteo](https://open-meteo.com/)（CC BY 4.0，免费无需 Key）
-- AI 能力由 [DeepSeek](https://www.deepseek.com/) 提供
-- 地图服务由 [高德开放平台](https://www.amap.com/) 提供
+课程设计作品，仅用于学习演示，不用于商业用途。上传图片版权归上传者所有。详见 [docs/credits.md](docs/credits.md)。

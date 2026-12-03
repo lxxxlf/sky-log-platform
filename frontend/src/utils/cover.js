@@ -19,7 +19,9 @@ import { skyImage } from './skyImage'
 function isBroken(url) {
   if (!url) return true
   const u = String(url)
-  // /demo/ 路径是早期演示数据的死链，仓库中并无对应文件
+  // T02：真实演示图位于 public/demo/sky-NN.webp，构建时会复制到站点根目录，有效。
+  // 只有旧的 /demo/*.svg 才是仓库中并不存在的死链。
+  if (/\/demo\/sky-\d+\.webp$/.test(u)) return false
   if (u.startsWith('/demo/') || u.startsWith('demo/')) return true
   // 明显的空字符串
   return u.trim() === ''
@@ -34,7 +36,13 @@ function isBroken(url) {
  * @returns {string} 可直接用于 img src 的地址
  */
 export function ensureCover(url, seed, score) {
-  if (!isBroken(url)) return url
+  if (!isBroken(url)) {
+    const u = String(url)
+    // T02 演示图：用 base 拼相对路径，兼容 GitHub Pages 子路径部署
+    const m = u.match(/\/demo\/(sky-\d+\.webp)$/)
+    if (m) return `${import.meta.env.BASE_URL}demo/${m[1]}`
+    return url
+  }
   const s = Number(score)
   const valid = Number.isFinite(s) ? s : 60
   const n = Number(seed)

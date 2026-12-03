@@ -12,16 +12,21 @@ import cn.skylog.mapper.SkyTagMapper;
 import cn.skylog.mapper.SysUserMapper;
 import cn.skylog.util.SunsetScoreCalculator;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.core.io.ClassPathResource;
 
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +50,9 @@ public class DataSeeder implements ApplicationRunner {
     private final SkyTagMapper tagMapper;
     private final ShootingPointMapper pointMapper;
     private final KnowledgeArticleMapper articleMapper;
+    private final ObjectMapper objectMapper;
+
+    private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final Random random = new Random(20261010);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
@@ -111,8 +119,8 @@ public class DataSeeder implements ApplicationRunner {
         seedTags();
         seedArticles();
         Map<String, Long> cityPointId = seedPoints(demo.getId());
-        generateRecords(demo.getId(), 168, cityPointId);
-        log.info("演示数据生成完成：10 个拍摄点 + 168 条天空记录");
+        int created = generateRecords(demo.getId(), 168, cityPointId);
+        log.info("演示数据生成完成：10 个拍摄点 + {} 条天空记录", created);
     }
 
 
@@ -197,7 +205,86 @@ public class DataSeeder implements ApplicationRunner {
         }
     }
 
-    private void generateRecords(Long userId, int count, Map<String, Long> cityPointId) {
+    /**
+     * 生成天空记录：优先使用 T02 产出的真实气象演示数据（classpath:seed/demo-records.json），
+     * 该文件由 Open-Meteo 历史归档确定性生成，气象字段全部可反查。
+     * 读取失败（文件缺失/损坏）时回退到旧的确定性随机逻辑，保证任何环境都能启动。
+     *
+     * @return 实际写入的记录条数
+     */
+    private int generateRecords(Long userId, int count, Map<String, Long> cityPointId) {
+        try {
+            ClassPathResource res = new ClassPathResource("seed/demo-records.json");
+            if (res.exists()) {
+                try (InputStream in = res.getInputStream()) {
+                    JsonNode root = objectMapper.readTree(in);
+                    JsonNode arr = root.get("records");
+                    if (arr != null && arr.isArray() && arr.size() > 0) {
+                        int n = 0;
+                        for (JsonNode j : arr) {
+                            SkyRecord r = new SkyRecord();
+                            r.setUserId(userId);
+                            r.setTitle(j.path("title").asText());
+                            r.setDescription(j.path("description").asText());
+                            r.setImageUrl(j.path("imageUrl").asText());
+                            String st = j.path("shootTime").asText();
+                            r.setShootTime(LocalDateTime.parse(st, DT_FMT));
+                            String city = j.path("cityName").asText();
+                            r.setCityName(city);
+                            // 拍摄点用演示数据自带的序号取模，保证落在已建的 10 个点内
+                            Long pointId = cityPointId.get(city);
+                            r.setPointId(pointId != null ? pointId : cityPointId.values().iterator().next());
+                            r.setLatitude(dec(j, "latitude"));
+                            r.setLongitude(dec(j, "longitude"));
+                            r.setCoordSystem("GCJ02");
+                            r.setTemperature(dec(j, "temperature"));
+                            r.setHumidity(dec(j, "humidity"));
+                            r.setCloudCover(dec(j, "cloudCover"));
+                            r.setCloudLow(dec(j, "cloudLow"));
+                            r.setCloudMid(dec(j, "cloudMid"));
+                            r.setCloudHigh(dec(j, "cloudHigh"));
+                            r.setWindSpeed(dec(j, "windSpeed"));
+                            r.setWindDirection(dec(j, "windDirection"));
+                            r.setVisibility(dec(j, "visibility"));
+                            r.setPrecipitation(dec(j, "precipitation"));
+                            String sr = j.path("sunrise").asText(null);
+                            String ss = j.path("sunset").asText(null);
+                            if (sr != null) r.setSunrise(LocalDateTime.parse(sr, DT_FMT));
+                            if (ss != null) r.setSunset(LocalDateTime.parse(ss, DT_FMT));
+                            r.setWeatherDesc(j.path("weatherDesc").asText());
+                            r.setSunsetScore(dec(j, "sunsetScore"));
+                            r.setFetchStatus("SUCCESS");
+                            r.setVisibilityScope(j.path("visibilityScope").asText("PUBLIC"));
+                            r.setFeatured(j.path("featured").asInt(0));
+                            r.setLikeCount(j.path("likeCount").asInt(0));
+                            r.setViewCount(j.path("viewCount").asInt(0));
+                            recordMapper.insert(r);
+                            n++;
+                        }
+                        log.info("已从 seed/demo-records.json 写入 {} 条真实气象演示记录", n);
+                        return n;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取真实气象演示数据失败，回退到内置生成逻辑：{}", e.getMessage());
+        }
+        return generateRecordsFallback(userId, count, cityPointId);
+    }
+
+    /** 从 JSON 节点读取 BigDecimal，缺失或非法时返回 null */
+    private BigDecimal dec(JsonNode j, String field) {
+        JsonNode v = j.get(field);
+        if (v == null || v.isNull() || v.asText().isEmpty()) return null;
+        try {
+            return new BigDecimal(v.asText()).setScale(2, RoundingMode.HALF_UP);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** 旧的确定性随机逻辑，仅在真实气象数据文件不可用时兜底 */
+    private int generateRecordsFallback(Long userId, int count, Map<String, Long> cityPointId) {
         LocalDateTime end = LocalDateTime.of(2026, 9, 30, 12, 0);
 
         for (int i = 0; i < count; i++) {
@@ -264,6 +351,7 @@ public class DataSeeder implements ApplicationRunner {
 
             recordMapper.insert(r);
         }
+        return count;
     }
 
     private double round(double v, int scale) {

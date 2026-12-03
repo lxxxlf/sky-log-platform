@@ -2,7 +2,7 @@
  * Element Plus 图标按需注册
  *
  * @element-plus/icons-vue 里有几百个图标组件，全量 Object.entries 注册
- * 会把它们全部打进产物。项目中实际只用到 26 个，这里显式列出。
+ * 会把它们全部打进产物。项目中实际只用到 29 个，这里显式列出。
  *
  * 新增页面用到新图标时，往 ICONS 里加一行即可。
  */
@@ -11,12 +11,15 @@ import {
   ArrowRight,
   Avatar,
   Bell,
+  CaretBottom,
   Clock,
   CopyDocument,
   Cpu,
   Delete,
   Document,
   Download,
+  Expand,
+  Fold,
   Loading,
   Location,
   Lock,
@@ -40,12 +43,15 @@ const ICONS = {
   ArrowRight,
   Avatar,
   Bell,
+  CaretBottom,
   Clock,
   CopyDocument,
   Cpu,
   Delete,
   Document,
   Download,
+  Expand,
+  Fold,
   Loading,
   Location,
   Lock,
