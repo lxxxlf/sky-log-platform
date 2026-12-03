@@ -33,6 +33,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import echarts from '@/utils/echarts'
 import { recordApi, analysisApi } from '@/api'
+import { bindChartResize } from '@/utils/chartResize'
 
 const pieRef = ref()
 const scoreRef = ref()
@@ -40,6 +41,7 @@ const hourRef = ref()
 let pie = null
 let score = null
 let hour = null
+let stopResizeWatch = null
 
 const COLORS = { 晴: '#f59e0b', 多云: '#3b82f6', 阴: '#94a3b8', 雨: '#64748b' }
 
@@ -133,9 +135,16 @@ function onResize() {
   hour?.resize()
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  stopResizeWatch = bindChartResize(
+    () => [pie, score, hour],
+    () => [pieRef.value, scoreRef.value, hourRef.value]
+  )
+})
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
+  stopResizeWatch?.()
   pie?.dispose()
   score?.dispose()
   hour?.dispose()

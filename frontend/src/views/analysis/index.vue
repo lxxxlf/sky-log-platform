@@ -30,6 +30,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import echarts from '@/utils/echarts'
 import { analysisApi } from '@/api'
+import { bindChartResize } from '@/utils/chartResize'
 
 const granularity = ref('month')
 const data = ref([])
@@ -37,6 +38,7 @@ const chartRef = ref()
 const barRef = ref()
 let chart = null
 let bar = null
+let stopResizeWatch = null
 
 const granularityLabel = computed(
   () => ({ day: '每日', week: '每周', month: '每月' })[granularity.value]
@@ -127,9 +129,16 @@ function onResize() {
   bar?.resize()
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  stopResizeWatch = bindChartResize(
+    () => [chart, bar],
+    () => [chartRef.value, barRef.value]
+  )
+})
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
+  stopResizeWatch?.()
   chart?.dispose()
   bar?.dispose()
 })

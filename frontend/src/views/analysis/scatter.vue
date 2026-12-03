@@ -66,11 +66,13 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import echarts from '@/utils/echarts'
 import { analysisApi } from '@/api'
+import { bindChartResize } from '@/utils/chartResize'
 
 const xKey = ref('temperature')
 const data = ref([])
 const chartRef = ref()
 let chart = null
+let stopResizeWatch = null
 
 const xLabel = computed(() => ({ temperature: '气温', humidity: '湿度', cloudCover: '云量' })[xKey.value])
 
@@ -167,11 +169,16 @@ onMounted(async () => {
   const res = await analysisApi.getScatter()
   data.value = res.data
   render()
+  stopResizeWatch = bindChartResize(
+    () => [chart],
+    () => [chartRef.value]
+  )
   window.addEventListener('resize', onResize)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
+  stopResizeWatch?.()
   chart?.dispose()
 })
 </script>

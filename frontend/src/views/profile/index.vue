@@ -91,7 +91,7 @@
       <!-- 日志 -->
       <el-tab-pane label="操作日志" name="log">
         <div class="tab-wrap">
-          <el-table :data="logs" size="small" style="width: 100%">
+          <el-table class="mobile-table profile-log-table" :data="logs" size="small" style="width: 100%">
             <el-table-column label="时间" width="170">
               <template #default="{ row }">{{ row.time }}</template>
             </el-table-column>
@@ -112,6 +112,7 @@ import { ElMessage } from 'element-plus'
 import echarts from '@/utils/echarts'
 import { analysisApi, recordApi } from '@/api'
 import { useUserStore } from '@/store/user'
+import { bindChartResize } from '@/utils/chartResize'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -120,6 +121,7 @@ const summary = ref({})
 const favorites = ref([])
 const chartRef = ref()
 let chart = null
+let stopResizeWatch = null
 
 const form = reactive({ nickname: '', email: '', bio: '' })
 const pwd = reactive({ old: '', nw: '', cf: '' })
@@ -189,9 +191,16 @@ onMounted(async () => {
   const res = await analysisApi.getSummary()
   summary.value = res.data
   renderChart()
+  stopResizeWatch = bindChartResize(
+    () => [chart],
+    () => [chartRef.value]
+  )
 })
 
-onBeforeUnmount(() => chart?.dispose())
+onBeforeUnmount(() => {
+  stopResizeWatch?.()
+  chart?.dispose()
+})
 </script>
 
 <style scoped lang="scss">
@@ -266,6 +275,15 @@ onBeforeUnmount(() => chart?.dispose())
     font-size: 11px;
     color: var(--sk-text-secondary);
     margin-top: 3px;
+  }
+}
+
+@media (max-width: 768px) {
+  :deep(.profile-log-table) {
+    td:nth-child(1)::before { content: '时间'; }
+    td:nth-child(2)::before { content: '操作'; }
+    td:nth-child(3)::before { content: '详情'; }
+    td:nth-child(4)::before { content: 'IP 地址'; }
   }
 }
 </style>

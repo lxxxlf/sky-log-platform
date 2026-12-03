@@ -51,18 +51,36 @@
       <el-button :icon="Refresh" @click="reset">重置</el-button>
     </div>
 
+    <!-- T13：卡片骨架与正式列表共用列数，避免加载时布局跳动 -->
+    <div v-if="loading && !list.length" class="record-grid" :style="{ '--masonry-cols': columns }">
+      <div v-for="n in columns * 2" :key="`sk-${n}`" class="record-card skeleton-card">
+        <el-skeleton animated>
+          <template #template>
+            <el-skeleton-item variant="image" style="width: 100%; height: 150px" />
+            <div style="padding: 12px 14px">
+              <el-skeleton-item variant="h3" style="width: 70%" />
+              <el-skeleton-item variant="text" style="width: 92%; margin-top: 10px" />
+              <el-skeleton-item variant="text" style="width: 60%; margin-top: 6px" />
+            </div>
+          </template>
+        </el-skeleton>
+      </div>
+    </div>
+
     <!-- 卡片流（T06：瀑布流 + 无限滚动 + LQIP） -->
-    <div v-loading="loading && !list.length" class="record-grid" :style="{ '--masonry-cols': columns }">
-      <div v-for="r in list" :key="r.id" class="record-card" @click="$router.push(`/records/${r.id}`)">
-        <div class="card-img">
-          <img
+    <div v-else class="record-grid" :style="{ '--masonry-cols': columns }">
+      <div v-for="(r, i) in list" :key="r.id" class="record-card" @click="$router.push(`/records/${r.id}`)">
+        <div class="card-img" @click.stop>
+          <!-- T13：列表用 400px thumbUrl，灯箱预览用主图 imageUrl -->
+          <el-image
             class="card-photo"
-            :src="r.imageUrl"
+            :src="thumbUrlOf(r.imageUrl)"
             :alt="r.title"
-            width="400"
-            height="250"
+            :preview-src-list="previewUrls"
+            :initial-index="i"
+            preview-teleported
+            fit="cover"
             loading="lazy"
-            decoding="async"
             :style="{ backgroundImage: `url(${lqip(r)})` }"
             @load="onImgLoad(r, $event)"
           />
@@ -98,7 +116,15 @@
       </div>
     </div>
 
-    <el-empty v-if="!loading && !list.length" description="还没有天空记录，点右上角上传第一张吧" />
+    <el-empty
+      v-if="!loading && !list.length"
+      :description="hasFilter ? '没有符合条件的天空记录，试试放宽筛选' : '还没有天空记录，上传第一张吧'"
+    >
+      <template #default>
+        <el-button v-if="hasFilter" type="primary" @click="reset">重置筛选</el-button>
+        <el-button v-else type="primary" @click="openUpload">上传第一张</el-button>
+      </template>
+    </el-empty>
 
     <!-- T06：触底哨兵 + 加载状态（替代页码分页，避免拉全量） -->
     <div ref="sentinel" class="scroll-sentinel">
@@ -244,7 +270,7 @@
       <!-- Step 4 -->
       <div v-show="step === 3" class="success-step">
         <el-result icon="success" title="记录保存成功" :sub-title="`气象数据已绑定，晚霞出片指数 ${calcScore()} 分`">
-          <template #extra>
+          <template #default>
             <el-button type="primary" @click="finishAndView">查看这条记录</el-button>
             <el-button @click="finishAndNew">继续上传</el-button>
           </template>
@@ -298,7 +324,7 @@ import { fetchRecordsCursor } from '@/api/bff/records'
 import { readExif, normalizeExifDate } from '@/utils/exif'
 import { readExifExtended } from '@/utils/exifExtended'
 import { UploadQueue } from '@/utils/imageCompress'
-import { lqipUrl } from '@/utils/lqip'
+import { lqipUrl, thumbUrlOf } from '@/utils/lqip'
 
 const router = useRouter()
 const loading = ref(false)
@@ -314,6 +340,19 @@ let resizeHandler = null
 // T06：路由往返不重复请求——记录上次加载的筛选签名
 let lastFilterKey = ''
 const cities = ref([])
+// T13：灯箱按顺序预览已加载记录的主图，缩略图仍用 thumbUrl
+const previewUrls = computed(() => list.value.map((r) => r.imageUrl))
+const hasFilter = computed(
+  () =>
+    !!(
+      query.city ||
+      query.weatherDesc ||
+      query.keyword ||
+      scoreRange.value[0] > 0 ||
+      scoreRange.value[1] < 100 ||
+      dateRange.value?.length
+    )
+)
 const uploadVisible = ref(false)
 const mapPickVisible = ref(false)
 const step = ref(0)
@@ -724,23 +763,36 @@ onUnmounted(() => {
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
     transform: translateY(-2px);
   }
+
+  &.skeleton-card {
+    cursor: default;
+
+    &:hover {
+      box-shadow: none;
+      transform: none;
+    }
+  }
 }
 
 .card-img {
   position: relative;
   background: #e5e7eb;
 
-  /* T06：img 固定宽高比减少 CLS；LQIP 缩略图作背景占位 */
+  /* T06：固定宽高比减少 CLS；T13：el-image 列表用 thumb，灯箱用主图 */
   .card-photo {
     width: 100%;
     height: auto;
     aspect-ratio: 400 / 250;
-    object-fit: cover;
     display: block;
     background-size: cover;
     background-position: center;
-    filter: blur(0);
-    transition: filter .2s;
+
+    :deep(.el-image__inner) {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 }
 

@@ -28,7 +28,7 @@
             {{ d.score }}
             <small>{{ d.level }}</small>
           </div>
-          <div class="fci-sunset">日落 {{ d.sunsetTime.split(' ')[1] }}</div>
+          <div class="fci-sunset">日落 {{ d.sunsetTime?.slice(11, 16) || d.sunsetTime || '-' }}</div>
         </div>
 
         <el-alert
@@ -67,13 +67,17 @@
               <el-icon v-else><User /></el-icon>
             </div>
             <div class="msg-content">
-              {{ m.content }}
+              {{ m.content }}<span v-if="m.typing" class="typing-caret">▍</span>
+              <div v-if="m.error" class="retry-row">
+                <el-button link type="primary" size="small" @click="retry(m)">重试</el-button>
+              </div>
             </div>
           </div>
-          <div v-if="loading" class="msg assistant">
+          <div v-if="thinking" class="msg assistant">
             <div class="msg-avatar"><el-icon><MagicStick /></el-icon></div>
-            <div class="msg-content">
+            <div class="msg-content thinking">
               <el-icon class="is-loading"><Loading /></el-icon>
+              <span>思考中…</span>
             </div>
           </div>
         </div>
@@ -104,6 +108,7 @@
               </el-button>
             </template>
           </el-input>
+          <div class="chat-footnote">逐字显现为前端模拟（接口整体返回 JSON）</div>
         </div>
       </div>
     </div>
@@ -111,7 +116,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { MagicStick, User, Loading, Promotion } from '@element-plus/icons-vue'
 import { aiApi } from '@/api'
 
@@ -126,7 +131,9 @@ const messages = ref([
 const suggestions = ref(['晚霞怎么形成的', '火烧云拍摄参数', '云量多少最好出片', '什么天气适合拍星空'])
 const input = ref('')
 const loading = ref(false)
+const thinking = ref(false)
 const chatBody = ref()
+let typer = null
 // 当前回答引擎：由 BFF /api/ai/chat 的 engine 字段驱动，未提问时默认规则引擎
 const chatEngine = ref('rule')
 const chatFallback = ref(false)
@@ -139,30 +146,85 @@ function scoreColor(s) {
   return '#9ca3af'
 }
 
+/** 实际接口返回 time/sunsetScore/sunset；这里只做展示字段归一化，不动接口 */
+function normalizeForecast(items) {
+  return (items || []).map((d) => {
+    const rawDate = d.date || d.time || ''
+    const day = rawDate ? new Date(rawDate) : null
+    return {
+      date: rawDate.slice(0, 10),
+      weekday: d.weekday || (day && !Number.isNaN(day.valueOf()) ? day.toLocaleDateString('zh-CN', { weekday: 'short' }) : ''),
+      cityName: d.cityName || '默认观测点',
+      cloudLow: d.cloudLow ?? 0,
+      cloudMid: d.cloudMid ?? 0,
+      cloudHigh: d.cloudHigh ?? 0,
+      precipitation: d.precipitation ?? 0,
+      windSpeed: d.windSpeed ?? 0,
+      score: d.score ?? d.sunsetScore ?? 0,
+      level: d.level ?? d.sunsetLevel ?? '',
+      sunsetTime: d.sunsetTime || d.sunset || ''
+    }
+  })
+}
+
 async function scroll() {
   await nextTick()
   if (chatBody.value) chatBody.value.scrollTop = chatBody.value.scrollHeight
 }
 
-async function ask(text) {
+/** JSON 返回后前端逐字显现，纯展示效果，不改变接口与答案内容 */
+function typeAnswer(full) {
+  return new Promise((resolve) => {
+    messages.value.push({ role: 'assistant', content: '', typing: true })
+    // 必须取响应式数组里的代理对象；直接改入栈前的原始对象不会触发更新
+    const msg = messages.value[messages.value.length - 1]
+    let i = 0
+    const step = Math.max(1, Math.ceil(full.length / 80))
+    const tick = () => {
+      i = Math.min(full.length, i + step)
+      msg.content = full.slice(0, i)
+      void scroll()
+      if (i < full.length) {
+        typer = window.setTimeout(tick, 24)
+      } else {
+        msg.typing = false
+        typer = null
+        resolve()
+      }
+    }
+    tick()
+  })
+}
+
+async function ask(text, isRetry = false) {
   if (loading.value) return
-  messages.value.push({ role: 'user', content: text })
+  if (!isRetry) messages.value.push({ role: 'user', content: text })
   await scroll()
   loading.value = true
+  thinking.value = true
   try {
     const res = await aiApi.chat(text)
     // request.js 已剥掉信封并补 data 自引用；Mock 模式仍返回 { content }
     const data = res?.data && typeof res.data === 'object' ? res.data : res
-    messages.value.push({ role: 'assistant', content: data.answer || data.content || '暂时没有可用的回答。' })
+    const full = data.answer || data.content || '暂时没有可用的回答。'
     chatEngine.value = data.engine === 'deepseek' ? 'deepseek' : 'rule'
     chatFallback.value = data.fallback === true
     if (data.suggestions) suggestions.value = data.suggestions
+    thinking.value = false
+    await typeAnswer(full)
   } catch (e) {
-    messages.value.push({ role: 'assistant', content: '网络请求失败，请稍后再试。' })
+    thinking.value = false
+    messages.value.push({ role: 'assistant', content: '网络请求失败，请稍后再试。', error: true, question: text })
   } finally {
     loading.value = false
     scroll()
   }
+}
+
+function retry(msg) {
+  const i = messages.value.indexOf(msg)
+  if (i >= 0) messages.value.splice(i, 1)
+  void ask(msg.question, true)
 }
 
 function send() {
@@ -175,11 +237,18 @@ onMounted(async () => {
   // 不传坐标时后端用默认城市；失败只留空预测卡片，不阻塞聊天区
   try {
     const res = await aiApi.getSunsetForecast()
-    forecast.value = res.data
+    forecast.value = normalizeForecast(res.data)
   } catch (e) {
     forecast.value = []
   }
   scroll()
+})
+
+onBeforeUnmount(() => {
+  if (typer) {
+    clearTimeout(typer)
+    typer = null
+  }
 })
 </script>
 
@@ -379,6 +448,38 @@ onMounted(async () => {
   font-size: 13px;
   line-height: 1.75;
   max-width: 78%;
+  white-space: pre-wrap;
+
+  &.thinking {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--sk-text-secondary);
+  }
+}
+
+.typing-caret {
+  display: inline-block;
+  margin-left: 2px;
+  animation: caret-blink 0.8s steps(1) infinite;
+  color: var(--sk-primary);
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.retry-row {
+  margin-top: 6px;
+}
+
+.chat-footnote {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--sk-text-secondary);
+  text-align: right;
 }
 
 .suggest-row {
@@ -402,5 +503,38 @@ onMounted(async () => {
 .chat-input {
   padding: 14px 18px;
   border-top: 1px solid var(--sk-border);
+}
+
+@media (max-width: 768px) {
+  .assistant-page {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .as-left {
+    overflow: visible;
+  }
+
+  .fc-item {
+    grid-template-columns: 68px 1fr 42px;
+    gap: 6px;
+  }
+
+  .fci-city,
+  .fci-sunset {
+    display: none;
+  }
+
+  .fci-meta {
+    white-space: normal;
+  }
+
+  .chat-box {
+    min-height: 520px;
+  }
+
+  .msg-content {
+    max-width: 86%;
+  }
 }
 </style>

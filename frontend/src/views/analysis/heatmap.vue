@@ -19,7 +19,7 @@
 
     <div class="panel-card mt">
       <div class="panel-title"><span>各月明细</span></div>
-      <el-table :data="tableData" size="small" style="width: 100%">
+      <el-table class="mobile-table heatmap-table" :data="tableData" size="small" style="width: 100%">
         <el-table-column label="月份" width="110" prop="label" />
         <el-table-column label="拍摄数量" width="110">
           <template #default="{ row }">
@@ -48,11 +48,13 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import echarts from '@/utils/echarts'
 import { analysisApi } from '@/api'
+import { bindChartResize } from '@/utils/chartResize'
 
 const metric = ref('count')
 const raw = ref([])
 const chartRef = ref()
 let chart = null
+let stopResizeWatch = null
 
 const metricLabel = computed(
   () => ({ count: '拍摄数量热力图', avgCloud: '平均云量热力图', avgScore: '出片指数热力图' })[metric.value]
@@ -139,11 +141,16 @@ onMounted(async () => {
   const res = await analysisApi.getMonthlyHeatmap()
   raw.value = res.data
   render()
+  stopResizeWatch = bindChartResize(
+    () => [chart],
+    () => [chartRef.value]
+  )
   window.addEventListener('resize', onResize)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
+  stopResizeWatch?.()
   chart?.dispose()
 })
 </script>
@@ -154,5 +161,15 @@ onBeforeUnmount(() => {
 }
 .mt {
   margin-top: 16px;
+}
+
+@media (max-width: 768px) {
+  :deep(.heatmap-table) {
+    td:nth-child(1)::before { content: '月份'; }
+    td:nth-child(2)::before { content: '拍摄数量'; }
+    td:nth-child(3)::before { content: '平均云量'; }
+    td:nth-child(4)::before { content: '平均出片指数'; }
+    td:nth-child(5)::before { content: '活跃度'; }
+  }
 }
 </style>

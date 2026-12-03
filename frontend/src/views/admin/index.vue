@@ -41,7 +41,7 @@
             <span>用户列表</span>
             <el-input v-model="kw" placeholder="搜索用户名 / 昵称" style="width: 220px" size="small" clearable />
           </div>
-          <el-table :data="filteredUsers" size="small" style="width: 100%">
+          <el-table class="mobile-table users-table" :data="filteredUsers" size="small" style="width: 100%">
             <el-table-column label="ID" prop="id" width="60" />
             <el-table-column label="用户名" prop="username" width="120" />
             <el-table-column label="昵称" prop="nickname" width="120" />
@@ -69,7 +69,7 @@
             <span>公告列表</span>
             <el-button type="primary" size="small" @click="addNotice">发布公告</el-button>
           </div>
-          <el-table :data="notices" size="small" style="width: 100%">
+          <el-table class="mobile-table notices-table" :data="notices" size="small" style="width: 100%">
             <el-table-column prop="title" label="标题" min-width="200" />
             <el-table-column prop="content" label="内容" min-width="260" />
             <el-table-column label="类型" width="100">
@@ -85,7 +85,7 @@
       <el-tab-pane label="操作日志" name="logs">
         <div class="panel-card">
           <div class="panel-title"><span>系统操作日志</span></div>
-          <el-table :data="logs" size="small" style="width: 100%">
+          <el-table class="mobile-table logs-table" :data="logs" size="small" style="width: 100%">
             <el-table-column prop="time" label="时间" width="170" />
             <el-table-column prop="user" label="操作人" width="110" />
             <el-table-column prop="operation" label="操作" width="130" />
@@ -222,5 +222,33 @@ getPublicConfig()
 <style scoped>
 .panel-card {
   margin-top: 4px;
+}
+
+@media (max-width: 768px) {
+  :deep(.users-table) {
+    td:nth-child(1)::before { content: 'ID'; }
+    td:nth-child(2)::before { content: '用户名'; }
+    td:nth-child(3)::before { content: '昵称'; }
+    td:nth-child(4)::before { content: '角色'; }
+    td:nth-child(5)::before { content: '记录数'; }
+    td:nth-child(6)::before { content: '注册时间'; }
+    td:nth-child(7)::before { content: '状态'; }
+  }
+
+  :deep(.notices-table) {
+    td:nth-child(1)::before { content: '标题'; }
+    td:nth-child(2)::before { content: '内容'; }
+    td:nth-child(3)::before { content: '类型'; }
+    td:nth-child(4)::before { content: '发布时间'; }
+  }
+
+  :deep(.logs-table) {
+    td:nth-child(1)::before { content: '时间'; }
+    td:nth-child(2)::before { content: '操作人'; }
+    td:nth-child(3)::before { content: '操作'; }
+    td:nth-child(4)::before { content: '详情'; }
+    td:nth-child(5)::before { content: 'IP'; }
+    td:nth-child(6)::before { content: '耗时'; }
+  }
 }
 </style>

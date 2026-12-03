@@ -11,3 +11,9 @@ export function lqipUrl(imageUrl: string): string {
   if (m) return `${m[1]}.thumb.webp`
   return ''
 }
+
+/** T13：相册列表缩略图 URL（接口未新增 thumbUrl 字段，沿用同目录 400px 图）。 */
+export function thumbUrlOf(imageUrl: string): string {
+  if (!imageUrl) return ''
+  return lqipUrl(imageUrl) || imageUrl
+}

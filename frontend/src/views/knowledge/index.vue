@@ -23,7 +23,33 @@
       </div>
 
       <div class="kb-main">
-        <div v-loading="loading" class="kb-grid">
+        <!-- T13：卡片骨架保持知识库网格密度 -->
+        <div v-if="loading" class="kb-grid">
+          <div v-for="n in 8" :key="`sk-${n}`" class="kb-card skeleton-card">
+            <el-skeleton animated>
+              <template #template>
+                <el-skeleton-item variant="image" style="width: 100%; height: 132px" />
+                <div style="padding: 12px 14px">
+                  <el-skeleton-item variant="h3" style="width: 70%" />
+                  <el-skeleton-item variant="text" style="width: 92%; margin-top: 10px" />
+                  <el-skeleton-item variant="text" style="width: 55%; margin-top: 6px" />
+                </div>
+              </template>
+            </el-skeleton>
+          </div>
+        </div>
+
+        <el-empty
+          v-else-if="!filtered.length"
+          :description="activeCat === '全部' ? '还没有知识文章' : '该分类下暂无文章'"
+        >
+          <template #default>
+            <el-button v-if="activeCat !== '全部'" type="primary" @click="activeCat = '全部'">查看全部分类</el-button>
+            <el-button v-else type="primary" @click="router.push('/records')">去相册看看</el-button>
+          </template>
+        </el-empty>
+
+        <div v-else class="kb-grid">
           <div v-for="a in filtered" :key="a.id" class="kb-card" @click="open(a)">
             <div class="kb-cover" :style="coverStyle(a.cover)">
               <img
@@ -68,10 +94,12 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { View } from '@element-plus/icons-vue'
 import { knowledgeApi } from '@/api'
 import { skyImage } from '@/utils/skyImage'
 
+const router = useRouter()
 const loading = ref(false)
 const list = ref([])
 const activeCat = ref('全部')
@@ -214,6 +242,15 @@ onMounted(async () => {
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
     transform: translateY(-2px);
   }
+
+  &.skeleton-card {
+    cursor: default;
+
+    &:hover {
+      box-shadow: none;
+      transform: none;
+    }
+  }
 }
 
 .kb-cover {
@@ -319,6 +356,40 @@ onMounted(async () => {
 
   :deep(p) {
     margin: 0 0 12px 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .kb-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .kb-side {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    overflow-x: auto;
+  }
+
+  .side-title {
+    display: none;
+  }
+
+  .side-item {
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    border-left: none;
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+
+    &.active {
+      border-left-color: transparent;
+      border-bottom-color: var(--sk-primary);
+    }
+  }
+
+  .kb-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

@@ -1,6 +1,49 @@
 <template>
+  <!-- T13：≤768px 侧栏收进抽屉，主内容不再被固定宽度挤压 -->
+  <el-drawer
+    v-if="isMobile"
+    v-model="drawerVisible"
+    direction="ltr"
+    size="240px"
+    :with-header="false"
+    class="mobile-drawer"
+    append-to-body
+  >
+    <div class="aside drawer-aside">
+      <div class="logo" @click="goHome">
+        <div class="logo-icon">☁</div>
+        <div class="logo-text">
+          <div class="logo-title">天空观测台</div>
+          <div class="logo-sub">Sky Log Platform</div>
+        </div>
+      </div>
+
+      <el-scrollbar class="menu-scroll">
+        <el-menu
+          :default-active="route.path"
+          :collapse="false"
+          :collapse-transition="false"
+          unique-opened
+          background-color="#1f2937"
+          text-color="#c9d1d9"
+          active-text-color="#ffffff"
+          router
+          @select="drawerVisible = false"
+        >
+          <template v-for="group in menuGroups" :key="`m-${group.title}`">
+            <div class="menu-group">{{ group.title }}</div>
+            <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path">
+              <el-icon><component :is="item.icon" /></el-icon>
+              <template #title>{{ item.title }}</template>
+            </el-menu-item>
+          </template>
+        </el-menu>
+      </el-scrollbar>
+    </div>
+  </el-drawer>
+
   <el-container class="layout">
-    <el-aside :width="collapsed ? '64px' : '220px'" class="aside">
+    <el-aside v-if="!isMobile" :width="collapsed ? '64px' : '220px'" class="aside">
       <div class="logo" @click="router.push('/dashboard')">
         <div class="logo-icon">☁</div>
         <div v-if="!collapsed" class="logo-text">
@@ -34,7 +77,10 @@
     <el-container>
       <el-header class="header">
         <div class="header-left">
-          <el-icon class="collapse-btn" @click="collapsed = !collapsed">
+          <el-icon v-if="isMobile" class="collapse-btn" @click="drawerVisible = true">
+            <Fold />
+          </el-icon>
+          <el-icon v-else class="collapse-btn" @click="collapsed = !collapsed">
             <Expand v-if="collapsed" />
             <Fold v-else />
           </el-icon>
@@ -82,7 +128,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import { USE_MOCK } from '@/api'
@@ -91,6 +137,27 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const collapsed = ref(false)
+const isMobile = ref(false)
+const drawerVisible = ref(false)
+
+function updateViewport() {
+  isMobile.value = window.innerWidth <= 768
+  if (!isMobile.value) drawerVisible.value = false
+}
+
+function goHome() {
+  drawerVisible.value = false
+  router.push('/dashboard')
+}
+
+onMounted(() => {
+  updateViewport()
+  window.addEventListener('resize', updateViewport, { passive: true })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateViewport)
+})
 
 const menuGroups = computed(() => {
   const all = router.getRoutes().filter((r) => r.meta?.title && !r.meta.hidden && r.path.startsWith('/'))
@@ -200,6 +267,16 @@ function onCommand(cmd) {
   letter-spacing: 1px;
 }
 
+.mobile-drawer {
+  :deep(.el-drawer__body) {
+    padding: 0;
+  }
+
+  .drawer-aside {
+    height: 100%;
+  }
+}
+
 :deep(.el-menu) {
   border-right: none;
 }
@@ -294,5 +371,20 @@ function onCommand(cmd) {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+@media (max-width: 768px) {
+  .header {
+    padding: 0 12px;
+  }
+
+  .header-left {
+    gap: 8px;
+  }
+
+  .user-name,
+  .notice-badge {
+    display: none;
+  }
 }
 </style>

@@ -53,7 +53,7 @@
 
     <div class="panel-card">
       <div class="panel-title"><span>拍摄点列表</span></div>
-      <el-table :data="points" style="width: 100%">
+      <el-table class="mobile-table points-table" :data="points" style="width: 100%">
         <el-table-column label="名称" min-width="130">
           <template #default="{ row }">
             <b>{{ row.name }}</b>
@@ -167,5 +167,17 @@ onMounted(async () => {
   width: 100%;
   height: auto;
   display: block;
+}
+
+@media (max-width: 768px) {
+  :deep(.points-table) {
+    td:nth-child(1)::before { content: '名称'; }
+    td:nth-child(2)::before { content: '城市'; }
+    td:nth-child(3)::before { content: '经纬度'; }
+    td:nth-child(4)::before { content: '坐标系'; }
+    td:nth-child(5)::before { content: '记录数'; }
+    td:nth-child(6)::before { content: '平均出片指数'; }
+    td:nth-child(7)::before { content: '操作'; }
+  }
 }
 </style>

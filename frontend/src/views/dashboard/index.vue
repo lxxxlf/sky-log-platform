@@ -1,6 +1,9 @@
 <template>
   <div class="dashboard">
-    <!-- 顶部欢迎条 -->
+    <!-- T13：首页数据未就绪时先给骨架，避免空白闪屏 -->
+    <el-skeleton v-if="pageLoading" animated :rows="8" class="page-skeleton" />
+    <template v-else>
+      <!-- 顶部欢迎条 -->
     <div class="welcome-bar">
       <div>
         <h2>{{ greeting }}，{{ userStore.nickname }} ☁</h2>
@@ -55,25 +58,32 @@
       <el-col :xs="24" :md="8">
         <div class="panel-card forecast-card">
           <div class="panel-title"><span>晚霞出片预测</span><el-tag size="small" type="success">规则引擎</el-tag></div>
-          <div v-for="d in forecastTop3" :key="d.date" class="forecast-item">
-            <div class="f-left">
-              <div class="f-date">{{ d.date }}</div>
-              <div class="f-city">{{ d.cityName }} · {{ d.weekday }}</div>
+          <el-empty v-if="!forecastTop3.length" description="暂无晚霞预测" :image-size="60">
+            <template #default>
+              <el-button type="primary" link @click="router.push('/assistant')">去助手预测</el-button>
+            </template>
+          </el-empty>
+          <template v-else>
+            <div v-for="d in forecastTop3" :key="d.date" class="forecast-item">
+              <div class="f-left">
+                <div class="f-date">{{ d.date }}</div>
+                <div class="f-city">{{ d.cityName }} · {{ d.weekday }}</div>
+              </div>
+              <div class="f-mid">
+                <el-progress
+                  :percentage="d.score"
+                  :stroke-width="8"
+                  :color="scoreColor(d.score)"
+                  :show-text="false"
+                />
+                <div class="f-meta">云量 {{ d.cloudCover }}% · 风速 {{ d.windSpeed }}km/h</div>
+              </div>
+              <div class="f-score" :style="{ color: scoreColor(d.score) }">{{ d.score }}</div>
             </div>
-            <div class="f-mid">
-              <el-progress
-                :percentage="d.score"
-                :stroke-width="8"
-                :color="scoreColor(d.score)"
-                :show-text="false"
-              />
-              <div class="f-meta">云量 {{ d.cloudCover }}% · 风速 {{ d.windSpeed }}km/h</div>
-            </div>
-            <div class="f-score" :style="{ color: scoreColor(d.score) }">{{ d.score }}</div>
-          </div>
-          <el-button class="more-btn" type="primary" link @click="router.push('/assistant')">
-            查看 7 天完整预测 →
-          </el-button>
+            <el-button class="more-btn" type="primary" link @click="router.push('/assistant')">
+              查看 7 天完整预测 →
+            </el-button>
+          </template>
         </div>
       </el-col>
 
@@ -84,15 +94,22 @@
             <span>最佳拍摄日 Top 5</span>
             <el-button link type="primary" size="small" @click="router.push('/analysis/best')">全部</el-button>
           </div>
-          <div v-for="(r, i) in bestTop5" :key="r.id" class="best-item" @click="goRecord(r.id)">
-            <div class="b-rank" :class="'rank-' + (i + 1)">{{ i + 1 }}</div>
-            <el-image :src="r.imageUrl" fit="cover" class="b-img" />
-            <div class="b-info">
-              <div class="b-title">{{ r.title }}</div>
-              <div class="b-meta">{{ r.cityName }} · {{ r.shootTime.slice(0, 10) }} · {{ r.weatherDesc }}</div>
+          <el-empty v-if="!bestTop5.length" description="暂无最佳拍摄日" :image-size="60">
+            <template #default>
+              <el-button type="primary" link @click="router.push('/records')">去记录天空</el-button>
+            </template>
+          </el-empty>
+          <template v-else>
+            <div v-for="(r, i) in bestTop5" :key="r.id" class="best-item" @click="goRecord(r.id)">
+              <div class="b-rank" :class="'rank-' + (i + 1)">{{ i + 1 }}</div>
+              <el-image :src="r.imageUrl" fit="cover" class="b-img" />
+              <div class="b-info">
+                <div class="b-title">{{ r.title }}</div>
+                <div class="b-meta">{{ r.cityName }} · {{ r.shootTime.slice(0, 10) }} · {{ r.weatherDesc }}</div>
+              </div>
+              <div class="b-score">{{ r.sunsetScore }}</div>
             </div>
-            <div class="b-score">{{ r.sunsetScore }}</div>
-          </div>
+          </template>
         </div>
       </el-col>
 
@@ -103,33 +120,43 @@
             <span>最新记录</span>
             <el-button link type="primary" size="small" @click="router.push('/records')">相册</el-button>
           </div>
-          <div v-for="r in latestTop5" :key="r.id" class="latest-item" @click="goRecord(r.id)">
-            <el-image :src="r.imageUrl" fit="cover" class="l-img" />
-            <div class="l-info">
-              <div class="l-title">{{ r.title }}</div>
-              <div class="l-meta">{{ r.shootTime.slice(0, 16) }} · {{ r.cityName }}</div>
-              <div class="l-tags">
-                <el-tag v-for="t in r.tags.slice(0, 2)" :key="t" size="small" effect="plain">{{ t }}</el-tag>
+          <el-empty v-if="!latestTop5.length" description="还没有天空记录" :image-size="60">
+            <template #default>
+              <el-button type="primary" link @click="router.push('/records')">去相册上传</el-button>
+            </template>
+          </el-empty>
+          <template v-else>
+            <div v-for="r in latestTop5" :key="r.id" class="latest-item" @click="goRecord(r.id)">
+              <el-image :src="r.imageUrl" fit="cover" class="l-img" />
+              <div class="l-info">
+                <div class="l-title">{{ r.title }}</div>
+                <div class="l-meta">{{ r.shootTime.slice(0, 16) }} · {{ r.cityName }}</div>
+                <div class="l-tags">
+                  <el-tag v-for="t in r.tags.slice(0, 2)" :key="t" size="small" effect="plain">{{ t }}</el-tag>
+                </div>
               </div>
             </div>
-          </div>
+          </template>
         </div>
       </el-col>
     </el-row>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import echarts from '@/utils/echarts'
 import { Plus } from '@element-plus/icons-vue'
 import { analysisApi, recordApi, aiApi, pointApi } from '@/api'
 import { useUserStore } from '@/store/user'
+import { bindChartResize } from '@/utils/chartResize'
 
 const router = useRouter()
 const userStore = useUserStore()
 const granularity = ref('month')
+const pageLoading = ref(true)
 const summary = ref({})
 const trend = ref([])
 const pie = ref([])
@@ -140,6 +167,7 @@ const trendRef = ref()
 const pieRef = ref()
 let trendChart = null
 let pieChart = null
+let stopResizeWatch = null
 
 const forecastTop3 = computed(() => forecast.value.slice(0, 3))
 const bestTop5 = computed(() => bestDays.value.slice(0, 5))
@@ -284,6 +312,10 @@ onMounted(async () => {
   if (b.status === 'fulfilled') bestDays.value = b.value.data
   if (l.status === 'fulfilled') latest.value = l.value.data.list
 
+  // 先切出骨架再拉较慢的天气预报，避免整页被单个卡片阻塞
+  pageLoading.value = false
+  await nextTick()
+
   // 晚霞预测优先用用户的默认拍摄点坐标；没有点位时不传坐标，
   // 后端会退到配置的默认城市（不会再 500）
   const points = pts.status === 'fulfilled' ? (pts.value.data || []) : []
@@ -299,13 +331,19 @@ onMounted(async () => {
     forecast.value = []
   }
 
+  // 图表容器此时已挂载，可以安全 init
   await loadTrend()
   renderPie()
+  stopResizeWatch = bindChartResize(
+    () => [trendChart, pieChart],
+    () => [trendRef.value, pieRef.value]
+  )
   window.addEventListener('resize', onResize)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
+  stopResizeWatch?.()
   trendChart?.dispose()
   pieChart?.dispose()
 })
@@ -314,6 +352,13 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .dashboard {
   padding: 16px;
+}
+
+.page-skeleton {
+  background: #fff;
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius);
+  padding: 20px;
 }
 
 .welcome-bar {
